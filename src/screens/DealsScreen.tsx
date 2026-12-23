@@ -1,4 +1,4 @@
-import { Pressable, ScrollView, TextInput, Text } from "react-native";
+import { Pressable, ScrollView, Text, TextInput } from "react-native";
 
 import { DealCard } from "../components/DealCard";
 import { EmptyState } from "../components/EmptyState";
@@ -10,7 +10,7 @@ import type { Category, Deal, Place } from "../types";
 
 type DealsScreenProps = {
   visibleDeals: Deal[];
-  favorites: string[];
+  favoriteSet: Set<string>;
   places: Place[];
   query: string;
   setQuery: (value: string) => void;
@@ -21,16 +21,55 @@ type DealsScreenProps = {
   toggleFavorite: (dealKey: string) => void;
 };
 
-export function DealsScreen({ visibleDeals, favorites, places, query, setQuery, category, setCategory, selectedPlace, setSelectedPlace, toggleFavorite }: DealsScreenProps) {
+export function DealsScreen({
+  visibleDeals,
+  favoriteSet,
+  places,
+  query,
+  setQuery,
+  category,
+  setCategory,
+  selectedPlace,
+  setSelectedPlace,
+  toggleFavorite,
+}: DealsScreenProps) {
   return (
     <>
-      <TextInput value={query} onChangeText={setQuery} placeholder="ابحث عن متجر أو عرض..." placeholderTextColor={C.muted} style={styles.search} />
+      <TextInput
+        value={query}
+        onChangeText={setQuery}
+        placeholder="ابحث عن متجر أو عرض..."
+        placeholderTextColor={C.muted}
+        style={styles.search}
+      />
       <PlacePicker places={places} selected={selectedPlace} onSelect={setSelectedPlace} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-        {categories.map((item) => <Pressable key={item.key} onPress={() => setCategory(item.key)} style={[styles.chip, category === item.key && styles.chipActive]}><Text style={[styles.chipText, category === item.key && styles.chipTextActive]}>{item.label}</Text></Pressable>)}
+        {categories.map((item) => (
+          <Pressable
+            key={item.key}
+            onPress={() => setCategory(item.key)}
+            style={[styles.chip, category === item.key && styles.chipActive]}
+          >
+            <Text style={[styles.chipText, category === item.key && styles.chipTextActive]}>
+              {item.label}
+            </Text>
+          </Pressable>
+        ))}
       </ScrollView>
-      {visibleDeals.map((deal) => <DealCard key={deal.deal_key} deal={deal} saved={favorites.includes(deal.deal_key)} onFavorite={() => void toggleFavorite(deal.deal_key)} />)}
-      {!visibleDeals.length && <EmptyState title="لم نعثر على عروض مطابقة" detail="لا توجد بيانات منشورة تطابق بحثك حالياً. جرّب تغيير المدينة أو التصنيف." />}
+      {visibleDeals.map((deal) => (
+        <DealCard
+          key={deal.deal_key}
+          deal={deal}
+          saved={favoriteSet.has(deal.deal_key)}
+          onFavorite={() => void toggleFavorite(deal.deal_key)}
+        />
+      ))}
+      {!visibleDeals.length && (
+        <EmptyState
+          title="لم نعثر على عروض مطابقة"
+          detail="لا توجد بيانات منشورة تطابق بحثك حالياً. جرّب تغيير المدينة أو التصنيف."
+        />
+      )}
     </>
   );
 }
