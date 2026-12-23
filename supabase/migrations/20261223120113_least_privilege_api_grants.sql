@@ -13,9 +13,6 @@ grant select, insert, update, delete on table public.shopping_items to authentic
 revoke all privileges on table public.refresh_log from anon, authenticated;
 revoke all privileges on all sequences in schema public from anon, authenticated;
 alter default privileges for role postgres in schema public revoke all privileges on tables from anon, authenticated;
-alter default privileges for role supabase_admin in schema public revoke all privileges on tables from anon, authenticated;
 alter default privileges for role postgres in schema public revoke all privileges on sequences from anon, authenticated;
-alter default privileges for role supabase_admin in schema public revoke all privileges on sequences from anon, authenticated;
 alter default privileges for role postgres in schema public revoke execute on functions from public, anon, authenticated;
-alter default privileges for role supabase_admin in schema public revoke execute on functions from public, anon, authenticated;
 commit;
