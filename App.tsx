@@ -275,7 +275,8 @@ export default function App() {
           </> : <EmptyState title="قائمة التسوق مرتبطة بحسابك" detail="سجّل الدخول لحفظ قائمتك ومزامنتها." action="تسجيل الدخول" onAction={() => setTab("account")} />
         )}
         {tab === "account" && (
-          session ? <View style={styles.accountCard}>
+          <>
+          {session ? <View style={styles.accountCard}>
             <View style={styles.avatar}><Text style={styles.avatarText}>{(session.user.email ?? "د").slice(0, 1).toUpperCase()}</Text></View>
             <Text style={styles.accountEmail}>{session.user.email}</Text>
             <Text style={styles.helper}>حسابك متصل. بياناتك الشخصية محفوظة وفق سياسات الوصول في قاعدة البيانات.</Text>
@@ -288,7 +289,16 @@ export default function App() {
             <Pressable style={styles.primaryButton} disabled={authBusy || !supabase} onPress={() => void submitAuth()}>{authBusy ? <ActivityIndicator color={C.white} /> : <Text style={styles.primaryButtonText}>{authMode === "login" ? "تسجيل الدخول" : "إنشاء الحساب"}</Text>}</Pressable>
             <Pressable onPress={() => setAuthMode(authMode === "login" ? "signup" : "login")}><Text style={styles.switchText}>{authMode === "login" ? "ليس لديك حساب؟ أنشئ حساباً" : "لديك حساب؟ سجّل الدخول"}</Text></Pressable>
             <Text style={styles.formNote}>يتطلب التسجيل إعداد مزود البريد الإلكتروني في Supabase.</Text>
+          </View>}
+          <View style={styles.contactCard}>
+            <Text style={styles.contactTitle}>تواصل معنا</Text>
+            <Text style={styles.contactText}>للاستفسارات أو الملاحظات، يسعدنا تواصلك عبر البريد الإلكتروني.</Text>
+            <Pressable accessibilityRole="button" style={styles.contactButton} onPress={() => void Linking.openURL("mailto:dillatnaapp@gmail.com").catch(() => Alert.alert("تعذر فتح البريد", "يمكنك مراسلتنا مباشرة على dillatnaapp@gmail.com."))}>
+              <Text style={styles.contactButtonText}>راسلنا عبر البريد</Text>
+            </Pressable>
+            <Text selectable style={styles.contactEmail}>dillatnaapp@gmail.com</Text>
           </View>
+          </>
         )}
       </ScrollView>
       <View style={styles.tabbar}>
@@ -388,6 +398,12 @@ const styles = StyleSheet.create({
   listBullet: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.blue }, listText: { flex: 1, color: C.ink, fontSize: 14, textAlign: "left" },
   qty: { color: C.muted, fontSize: 12 }, remove: { color: C.red, fontSize: 11, fontWeight: "700" },
   accountCard: { backgroundColor: C.white, borderRadius: 20, borderWidth: 1, borderColor: C.line, padding: 20 },
+  contactCard: { backgroundColor: C.white, borderRadius: 18, borderWidth: 1, borderColor: C.line, padding: 18, marginTop: 14, marginBottom: 8 },
+  contactTitle: { color: C.navy, fontSize: 16, fontWeight: "900", textAlign: "left" },
+  contactText: { color: C.muted, fontSize: 12, lineHeight: 20, marginTop: 7, textAlign: "left" },
+  contactButton: { backgroundColor: C.pale, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 14, alignItems: "center", marginTop: 12 },
+  contactButtonText: { color: C.blue, fontSize: 13, fontWeight: "800" },
+  contactEmail: { color: C.navy, fontSize: 12, fontWeight: "700", textAlign: "center", marginTop: 10 },
   avatar: { width: 54, height: 54, borderRadius: 27, backgroundColor: C.pale, alignItems: "center", justifyContent: "center", alignSelf: "center", marginBottom: 12 },
   avatarText: { color: C.blue, fontSize: 22, fontWeight: "900" }, accountEmail: { color: C.navy, fontWeight: "800", fontSize: 16, textAlign: "center", marginBottom: 12 },
   formTitle: { color: C.navy, fontSize: 20, fontWeight: "900", marginBottom: 16, textAlign: "center" },
