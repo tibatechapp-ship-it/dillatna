@@ -203,15 +203,15 @@ create function auth.uid()
 returns uuid
 language sql
 stable
-as $
+as $auth_uid$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid;
-$;
+$auth_uid$;
 
 \ir ../migrations/202612230001_initial_schema.sql
 \ir ../migrations/202612230002_harden_public_function_privileges.sql
 \ir ../migrations/202612230003_index_foreign_keys.sql
 
-do $
+do $assert$
 begin
   if pg_catalog.to_regprocedure('public.rls_auto_enable()') is not null then
     raise exception 'fresh install unexpectedly contains rls_auto_enable()';
@@ -243,7 +243,7 @@ begin
     raise exception 'fresh set_updated_at search_path is not pinned';
   end if;
 end;
-$;
+$assert$;
 
 insert into auth.users (id, raw_user_meta_data)
 values (
@@ -251,7 +251,7 @@ values (
   '{"display_name":"Fresh Install CI"}'::jsonb
 );
 
-do $
+do $assert$
 begin
   if not exists (
     select 1 from public.profiles
@@ -261,13 +261,13 @@ begin
     raise exception 'fresh-install handle_new_user trigger did not create profile';
   end if;
 end;
-$;
+$assert$;
 
 update public.profiles
 set updated_at = '2000-01-01 00:00:00+00'
 where id = '00000000-0000-4000-8000-000000000002';
 
-do $
+do $assert$
 begin
   if not exists (
     select 1 from public.profiles
@@ -277,6 +277,6 @@ begin
     raise exception 'fresh-install set_updated_at trigger did not update timestamp';
   end if;
 end;
-$;
+$assert$;
 
 select 'fresh-install security migration tests passed' as result;
