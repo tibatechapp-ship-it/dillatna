@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "دِلّتنا",
+    "slug": "dillatna",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "scheme": "dillatna",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.tibatechapp.dillatna"
+    },
+    "android": {
+      "package": "com.tibatechapp.dillatna"
+    }
+  }
+}

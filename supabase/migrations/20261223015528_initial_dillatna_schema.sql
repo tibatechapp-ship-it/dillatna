@@ -259,4 +259,4 @@ using (
 -- Refresh logs are deliberately not exposed to client roles.
 -- Ingestion, refresh jobs, and owner analytics use a server-only service-role client.
 
-commit();
+commit;
