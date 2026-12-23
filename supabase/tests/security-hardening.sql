@@ -56,6 +56,7 @@ execute function public.rls_auto_enable();
 \ir ../migrations/20261223120008_harden_public_function_privileges.sql
 \ir ../migrations/20261223120019_index_foreign_keys.sql
 \ir ../migrations/20261223120032_tighten_rls_and_constraints.sql
+\ir ../migrations/20261223120113_least_privilege_api_grants.sql
 
 -- Verify client roles no longer have direct EXECUTE, including inherited PUBLIC.
 do $$
@@ -188,13 +189,13 @@ begin
 end;
 $$;
 
-do $
+do $assert$
 begin
- if has_table_privilege('anon','public.profiles','SELECT') or has_table_privilege('anon','public.favorites','SELECT') or has_table_privilege('anon','public.refresh_log','SELECT') then raise exception 'anon has unexpected private table access'; end if;
- if not has_table_privilege('authenticated','public.profiles','UPDATE') or has_table_privilege('authenticated','public.profiles','DELETE') then raise exception 'profiles grants mismatch'; end if;
- if has_table_privilege('authenticated','public.deals','INSERT') or has_table_privilege('authenticated','public.deals','TRUNCATE') or has_table_privilege('authenticated','public.deals','TRIGGER') then raise exception 'authenticated has unexpected deals privileges'; end if;
+  if has_table_privilege('anon','public.profiles','SELECT') or has_table_privilege('anon','public.favorites','SELECT') or has_table_privilege('anon','public.refresh_log','SELECT') then raise exception 'anon has unexpected private table access'; end if;
+  if not has_table_privilege('authenticated','public.profiles','UPDATE') or has_table_privilege('authenticated','public.profiles','DELETE') then raise exception 'profiles grants mismatch'; end if;
+  if has_table_privilege('authenticated','public.deals','INSERT') or has_table_privilege('authenticated','public.deals','TRUNCATE') or has_table_privilege('authenticated','public.deals','TRIGGER') then raise exception 'authenticated has unexpected deals privileges'; end if;
 end;
-$;
+$assert$;
 select 'existing-database security migration tests passed';
 
 -- Verify the clean-install path where the optional hosted-project event helper
@@ -285,13 +286,10 @@ begin
 end;
 $assert$;
 
-grant usage, create on schema public to supabase_admin;
-set role supabase_admin;
 create table public.__default_acl_probe (id integer);
-reset role;
-do $
+do $assert$
 begin
- if has_table_privilege('anon','public.__default_acl_probe','SELECT') or has_table_privilege('authenticated','public.__default_acl_probe','INSERT') then raise exception 'future supabase_admin table inherited client privileges'; end if;
+  if has_table_privilege('anon','public.__default_acl_probe','SELECT') or has_table_privilege('authenticated','public.__default_acl_probe','INSERT') then raise exception 'future postgres-owned table inherited client privileges'; end if;
 end;
-$;
+$assert$;
 select 'fresh-install security migration tests passed';
