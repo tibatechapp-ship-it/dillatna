@@ -81,14 +81,14 @@ export default function App() {
           .order("sort_order", { ascending: true }),
       ]);
       if (reqId !== publicReqIdRef.current) return;
-    if (dealsResult.error) nextErrors.push("تعذّر تحميل العروض. حاول التحديث لاحقاً.");
-    else setDeals((dealsResult.data ?? []) as Deal[]);
-    if (placesResult.error) {
-      nextErrors.push("تعذّر تحميل المدن المتاحة.");
-    } else {
-      setPlaces((placesResult.data ?? []) as Place[]);
-      setPlacesLoaded(true);
-    }
+      if (dealsResult.error) nextErrors.push("تعذّر تحميل العروض. حاول التحديث لاحقاً.");
+      else setDeals((dealsResult.data ?? []) as Deal[]);
+      if (placesResult.error) {
+        nextErrors.push("تعذّر تحميل المدن المتاحة.");
+      } else {
+        setPlaces((placesResult.data ?? []) as Place[]);
+        setPlacesLoaded(true);
+      }
       setPublicErrors(nextErrors);
     } catch {
       if (reqId === publicReqIdRef.current) {
@@ -111,16 +111,16 @@ export default function App() {
           .order("created_at", { ascending: false }),
       ]);
       if (reqId !== privateReqIdRef.current) return;
-    if (favoriteResult.error) {
-      nextErrors.push("تعذّر تحميل المفضلة حالياً.");
-    } else {
-      setFavorites((favoriteResult.data ?? []).map((row) => row.deal_key));
-    }
-    if (listResult.error) {
-      nextErrors.push("تعذّر تحميل قائمة التسوق حالياً.");
-    } else {
-      setItems((listResult.data ?? []) as ShoppingItem[]);
-    }
+      if (favoriteResult.error) {
+        nextErrors.push("تعذّر تحميل المفضلة حالياً.");
+      } else {
+        setFavorites((favoriteResult.data ?? []).map((row) => row.deal_key));
+      }
+      if (listResult.error) {
+        nextErrors.push("تعذّر تحميل قائمة التسوق حالياً.");
+      } else {
+        setItems((listResult.data ?? []) as ShoppingItem[]);
+      }
       setPrivateErrors(nextErrors);
     } catch {
       if (reqId === privateReqIdRef.current) {
@@ -168,6 +168,11 @@ export default function App() {
         }
         setExtraFavError("");
         setExtraFavoriteDeals((data ?? []) as Deal[]);
+      })
+      .catch(() => {
+        if (reqId === extraFavReqIdRef.current) {
+          setExtraFavError("تعذّر تحميل بعض العروض القديمة المحفوظة بسبب مشكلة اتصال غير متوقعة.");
+        }
       });
   }, [missingFavoriteKeysKey, session]);
 
