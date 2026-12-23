@@ -23,17 +23,12 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-    env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install PostgreSQL client
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes postgresql-client
-
       - name: Apply migrations and verify trigger security
         run: |
-          psql "$DATABASE_URL" --set ON_ERROR_STOP=1 --file supabase/tests/security-hardening.sql
+          container_id="$(docker ps --filter "ancestor=postgres:17" --format '{{.ID}}' | head -n 1)"
+          test -n "$container_id"
+          docker exec -i "$container_id" psql -U postgres -d postgres --set ON_ERROR_STOP=1 < supabase/tests/security-hardening.sql
