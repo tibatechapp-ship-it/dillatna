@@ -1,25 +1,59 @@
 # دِلّتنا | DILLATNA
 
-Gulf Smart Deals & Savings Platform.
+تطبيق خليجي لاكتشاف العروض والتوفير، مبني من الصفر باستخدام React Native وExpo وTypeScript.
 
-## Current status
+## التقنية
+- Expo SDK 58 المستقر، React Native 0.88، React 19.3.
+- TypeScript بوضع strict.
+- Supabase للمصادقة وقاعدة البيانات عبر واجهات العميل العامة فقط.
 
-- Supabase project is active and the initial database schema is applied.
-- The current database contains the nine tables documented in [the Supabase guide](supabase/README.md).
-- The original application source has been reviewed from the supplied PDF snapshot. It is a React + TypeScript application built for the Muse runtime, not a Flutter/FastAPI project.
-- A direct copy into this repository is not yet safe: the PDF's extracted code text has bidirectional Arabic and syntax extraction damage, and the original runtime depends on `@hatch/space-sdk`.
+## التشغيل
+يتطلب Node.js 22.13 أو أحدث.
+```bash
+npm install
+cp .env.example .env
+npx expo install --fix
+npm run start
+```
+أضف عنوان مشروع Supabase ومفتاح العميل العام إلى `.env`. لا تضع مفتاح `service_role` داخل تطبيق الهاتف.
 
-## Migration rule
+## الفحوص
+```bash
+npm run typecheck
+npx expo-doctor
+```
+لم تُنفذ فحوص البناء أو التشغيل بعد إنشاء هذا الهيكل.
 
-Port the original application behavior into a standalone React + TypeScript application and replace Muse server actions/SQLite with Supabase Auth, PostgreSQL, Storage, and server-side Edge Functions. Do not claim the app is migrated or connected until the source archive is recovered, the port is implemented, and end-to-end tests pass.
+## الشاشات الحالية
+- الرئيسية: مقدمة، اختيار مدينة، وآخر العروض المنشورة.
+- العروض: بحث نصي، تصنيف، وتصفية حسب المدينة.
+- المفضلة: حفظ وإزالة العروض للمستخدم المسجل.
+- قائمة التسوق: إضافة العناصر وحذفها من حساب المستخدم.
+- الحساب: تسجيل الدخول وإنشاء الحساب بالبريد وكلمة المرور.
 
-## Documents
+تعتمد الشاشات على بيانات Supabase الفعلية وسياسات RLS. لا تُعرض عروض أو مدن افتراضية إذا كانت قاعدة البيانات فارغة.
 
-- [Source inventory and recovery status](docs/SOURCE_INVENTORY.md)
-- [Migration plan](docs/MIGRATION_PLAN.md)
-- [Data model and security mapping](docs/DATA_MODEL_MAPPING.md)
-- [Supabase setup](supabase/README.md)
+## مبادئ المشروع
+- واجهة عربية RTL من البداية.
+- صلاحيات البيانات تفرضها سياسات RLS في Supabase.
+- لا بيانات تجريبية تُعرض على أنها عروض حقيقية.
+- لا أسرار خادمية في التطبيق.
+- لا دمج إلى `main` دون موافقة صريحة.
 
-## Safety
+## ترحيل المصدر الأصلي (توثيق)
+- [جرد المصدر الأصلي وحالة الاسترجاع](docs/SOURCE_INVENTORY.md) — المعمارية الفعلية المكتشفة في نسخة PDF المصدر (React + TypeScript عبر Muse مع Drizzle/SQLite)، وحدود استخراج النص: استخراج النص من PDF ليس مطابقاً بايت-بايت للنصوص العربية RTL وعلامات الترقيم.
+- [خطة الترحيل إلى Supabase](docs/MIGRATION_PLAN.md) — خمس مراحل من استرجاع المصدر إلى الإصدار، مع معايير خروج صريحة لكل مرحلة، وتحذير بعدم إعادة بناء المصدر من نص PDF.
+- [خريطة نماذج البيانات والأمان](docs/DATA_MODEL_MAPPING.md) — مطابقة نماذج Drizzle/SQLite الأصلية التسعة إلى مخطط Supabase المطبق، وقيود RLS والأمان المطلوبة.
 
-Never commit secrets. Browser code may use only the Supabase publishable/anon key; service-role or secret keys must remain server-side. Keep production data and schema changes protected by reviewed migrations.
+## خطة التطوير الشاملة 2026-2027
+
+يحوي هذا المستودع حزمة وثائق الخطة الكاملة لتطبيق دِلّتنا:
+
+- [خطة التطوير الشاملة](docs/DEVELOPMENT_PLAN.md) — الملخص التنفيذي، السلاح السري (RTL أصيل وشفافية المصدر)، تحليل الفجوة مع ستة منافسين، والاستراتيجية الكاملة.
+- [خارطة الطريق 2027](docs/ROADMAP_2027.md) — ثلاث موجات رؤية وأربعة أرباع تشغيلية، لكل ربع هدف ومخرجات ومعيار نجاح.
+- [المؤشرات والمخاطر](docs/KPI_AND_RISKS.md) — مؤشرات النجاح السبعة الربعية، مصفوفة المخاطر الخمس بخطط التخفيف، وقنوات الدخل الأربع المبنية على الثقة.
+- [خطة التنفيذ والـ Backlog](docs/SPRINT_BACKLOG.md) — خطة أول 30 يوماً ومهام الربع الأول بمعايير القبول الكاملة.
+
+العرض التقديمي الكامل للفريق (26 شريحة، ديسمبر 2026) يغطي تحليلاً تنافسياً للتطبيقات الخليجية والعالمية، واستراتيجية منتج وتقنية، وخارطة تنفيذ لاثني عشر شهراً. كل الأرقام والتواريخ في هذه الوثائق مستمدة من وثيقة العرض الرسمية.
+
+الخطوة التالية: تفعيل خطة الـ30 يوماً هذا الأسبوع — أول مراجعة تقدم بعد أربعة أسابيع.
