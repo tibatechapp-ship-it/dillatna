@@ -215,12 +215,29 @@ export default function App() {
         {tab === "home" && (
           <>
             <View style={styles.hero}>
-              <Text style={styles.heroEyebrow}>تسوّق أوفر كل يوم</Text>
-              <Text style={styles.heroTitle}>العروض القريبة منك،{ "\n" }تستاهل تكتشفها.</Text>
-              <Text style={styles.heroText}>تابع التخفيضات من المتاجر ومصادرها الأصلية.</Text>
-              <Pressable style={styles.heroButton} onPress={() => setTab("deals")}><Text style={styles.heroButtonText}>اكتشف العروض ←</Text></Pressable>
+              <View style={styles.heroOrb} />
+              <View style={styles.heroPill}><View style={styles.heroPulse} /><Text style={styles.heroEyebrow}>دِلّتنا تجمع لك الزين</Text></View>
+              <Text style={styles.heroTitle}>لقطتك الحلوة،{ "\n" }تبدأ من هنا.</Text>
+              <Text style={styles.heroText}>اكتشف عروض المتاجر حولك، قارن، واحفظ اللي يعجبك — بدون لف ودوران.</Text>
+              <Pressable style={styles.heroButton} onPress={() => setTab("deals")}><Text style={styles.heroButtonText}>خلّنا نوفّر لك <Text style={styles.heroArrow}>←</Text></Text></Pressable>
+              <Text style={styles.heroFootnote}>تسوّق بذكاء. وخلك قريب من كل جديد.</Text>
             </View>
-            <SectionTitle title="اختر مدينتك" />
+            <View style={styles.valueRow}>
+              <View style={styles.valueCard}><Text style={styles.valueIcon}>⌕</Text><Text style={styles.valueTitle}>اكتشف</Text><Text style={styles.valueText}>عروض من مصادرها</Text></View>
+              <View style={styles.valueCard}><Text style={styles.valueIcon}>♡</Text><Text style={styles.valueTitle}>احفظ</Text><Text style={styles.valueText}>اللي يستاهل</Text></View>
+              <View style={styles.valueCard}><Text style={styles.valueIcon}>✓</Text><Text style={styles.valueTitle}>وفّر</Text><Text style={styles.valueText}>على مشترياتك</Text></View>
+            </View>
+            <SectionTitle title="وين تتسوّق؟" />
+            <PlacePicker places={places} selected={selectedPlace} onSelect={setSelectedPlace} />
+            <SectionTitle title="اختر اهتمامك" />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryRail}>
+              {categories.filter((item) => item.key !== "all").map((item, index) => (
+                <Pressable key={item.key} onPress={() => { setCategory(item.key); setTab("deals"); }} style={styles.categoryTile}>
+                  <Text style={styles.categoryEmoji}>{["🛒","📱","🏡","👟","✦"][index]}</Text>
+                  <Text style={styles.categoryTileText}>{item.label}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
             <PlacePicker places={places} selected={selectedPlace} onSelect={setSelectedPlace} />
             <SectionTitle title="أحدث العروض" action="عرض الكل" onAction={() => setTab("deals")} />
             {visibleDeals.slice(0, 4).map((deal) =>
@@ -324,12 +341,26 @@ const styles = StyleSheet.create({
   locationIcon: { color: C.blue, fontSize: 17 }, locationText: { color: C.ink, fontSize: 12, fontWeight: "700" },
   scroll: { flex: 1 }, page: { paddingHorizontal: 18, paddingBottom: 28 },
   pageTitle: { color: C.navy, fontSize: 22, fontWeight: "800", marginBottom: 16, textAlign: "left" },
-  hero: { backgroundColor: C.navy, borderRadius: 24, padding: 22, marginBottom: 24, overflow: "hidden" },
-  heroEyebrow: { color: "#B9CCFF", fontSize: 13, fontWeight: "700", marginBottom: 10 },
-  heroTitle: { color: C.white, fontSize: 27, lineHeight: 39, fontWeight: "900", textAlign: "left" },
-  heroText: { color: "#D4DDED", fontSize: 13, lineHeight: 22, marginTop: 10, textAlign: "left" },
-  heroButton: { alignSelf: "flex-start", backgroundColor: "#FFFFFF", borderRadius: 14, paddingHorizontal: 16, paddingVertical: 11, marginTop: 18 },
-  heroButtonText: { color: C.navy, fontWeight: "800", fontSize: 13 },
+  hero: { backgroundColor: C.navy, borderRadius: 27, padding: 23, marginBottom: 15, overflow: "hidden", minHeight: 250, justifyContent: "center" },
+  heroOrb: { position: "absolute", width: 210, height: 210, borderRadius: 105, backgroundColor: "#244779", top: -90, right: -65, borderWidth: 1, borderColor: "#42659A" },
+  heroPill: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", backgroundColor: "#263F68", borderRadius: 18, paddingHorizontal: 11, paddingVertical: 7, marginBottom: 15, gap: 7 },
+  heroPulse: { width: 7, height: 7, borderRadius: 4, backgroundColor: "#8CE0C3" },
+  heroEyebrow: { color: "#C7D8FF", fontSize: 11, fontWeight: "800" },
+  heroTitle: { color: C.white, fontSize: 31, lineHeight: 43, fontWeight: "900", textAlign: "left", letterSpacing: -0.5 },
+  heroText: { color: "#D4DDED", fontSize: 13, lineHeight: 23, marginTop: 10, textAlign: "left", maxWidth: 285 },
+  heroButton: { alignSelf: "flex-start", backgroundColor: "#FFFFFF", borderRadius: 14, paddingHorizontal: 17, paddingVertical: 12, marginTop: 19 },
+  heroButtonText: { color: C.navy, fontWeight: "900", fontSize: 13 },
+  heroArrow: { color: C.blue, fontSize: 16 },
+  heroFootnote: { color: "#91A6C8", fontSize: 10, marginTop: 14 },
+  valueRow: { flexDirection: "row", gap: 8, marginBottom: 22 },
+  valueCard: { flex: 1, backgroundColor: C.white, borderRadius: 17, paddingVertical: 13, paddingHorizontal: 10, borderWidth: 1, borderColor: C.line, alignItems: "flex-start" },
+  valueIcon: { color: C.blue, fontSize: 20, marginBottom: 5 },
+  valueTitle: { color: C.navy, fontSize: 13, fontWeight: "900" },
+  valueText: { color: C.muted, fontSize: 9, marginTop: 4 },
+  categoryRail: { flexDirection: "row", gap: 9, paddingBottom: 14 },
+  categoryTile: { width: 91, backgroundColor: C.white, borderRadius: 16, borderWidth: 1, borderColor: C.line, paddingVertical: 13, alignItems: "center", gap: 8 },
+  categoryEmoji: { fontSize: 24 },
+  categoryTileText: { color: C.ink, fontSize: 11, fontWeight: "700" },
   sectionRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 8, marginBottom: 12 },
   sectionTitle: { color: C.navy, fontSize: 17, fontWeight: "800" }, sectionAction: { color: C.blue, fontSize: 12, fontWeight: "700" },
   chips: { flexDirection: "row", gap: 8, paddingBottom: 14 },
