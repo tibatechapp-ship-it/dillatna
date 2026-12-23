@@ -4,6 +4,7 @@
 -- This runs only in an ephemeral PostgreSQL 17 CI service, never in production.
 create role anon nologin;
 create role authenticated nologin;
+create role supabase_admin nologin;
 
 create schema auth;
 create table auth.users (
