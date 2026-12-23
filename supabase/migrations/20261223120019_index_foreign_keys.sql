@@ -1,6 +1,5 @@
 -- Add indexes for foreign-key columns flagged by the Supabase performance advisor.
--- This migration is intentionally committed to the review branch only.
--- It is not applied to the live database as part of this change.
+-- This migration mirrors the foreign-key indexes already applied to the hosted Supabase project.
 
 create index if not exists idx_favorites_deal_key
   on public.favorites (deal_key);
