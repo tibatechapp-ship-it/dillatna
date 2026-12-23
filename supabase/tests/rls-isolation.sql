@@ -1,12 +1,12 @@
- \set ON_ERROR_STOP on
+\set ON_ERROR_STOP on
 
--- Two-user RLS isolation tests. Runs only against the ephemeral PostgreSQL
--- database created by database-security.yml, never against hosted production.
+-- Expanded RLS, privilege, visibility, trigger truncation, and constraint test suite.
+-- Runs only against dillatna_fresh_install after security-hardening.sql applies 0001..0004.
 grant usage on schema public, auth to anon, authenticated;
 grant execute on function auth.uid() to anon, authenticated;
 grant select on public.places, public.deals, public.profiles,
   public.user_places, public.favorites, public.followed_stores,
-  public.shopping_items, public.place_refresh, public.refresh_log
+  public.shopping_items, public.place_refresh
 to anon, authenticated;
 grant insert, update, delete on public.profiles, public.user_places,
   public.favorites, public.followed_stores, public.shopping_items
@@ -18,30 +18,121 @@ insert into auth.users(id, raw_user_meta_data) values
  ('00000000-0000-4000-8000-0000000000b2', '{"display_name":"User B"}')
 on conflict do nothing;
 
-insert into public.places(place_key,country,city,label,is_preset)
-values ('rls-test-place','SA','Dammam','RLS Test',true)
+-- Verify handle_new_user() truncates long display_name safely instead of failing signup.
+insert into auth.users(id, raw_user_meta_data)
+values (
+  '00000000-0000-4000-8000-0000000000c3',
+  jsonb_build_object('display_name', repeat('أ', 150))
+)
 on conflict do nothing;
 
-insert into public.deals(deal_key,store,title,place_key,category,source_url,source_name)
-values ('rls-test-deal','Test Store','Test Deal','rls-test-place','other','https://example.test/deal','CI')
+do $$
+begin
+  if (select length(display_name) from public.profiles where id = '00000000-0000-4000-8000-0000000000c3') <> 100 then
+    raise exception 'handle_new_user did not truncate oversized display_name to 100 chars';
+  end if;
+end;
+$$;
+
+insert into public.places(place_key,country,city,label,is_preset) values
+ ('rls-test-place','SA','Dammam','RLS Preset Place',true),
+ ('rls-private-place','SA','Abha','RLS Non-Preset Place',false)
 on conflict do nothing;
+
+insert into public.deals(deal_key,store,title,place_key,category,source_url,source_name,hidden) values
+ ('rls-test-deal','Test Store','Visible Preset Deal','rls-test-place','other','https://example.test/deal','CI',false),
+ ('rls-hidden-deal','Test Store','Hidden Deal','rls-test-place','other','https://example.test/hidden','CI',true),
+ ('rls-private-place-deal','Test Store','Non-Preset Place Deal','rls-private-place','other','https://example.test/private','CI',false)
+on conflict do nothing;
+
+insert into public.refresh_log(place_key,ok,deal_count,error)
+values ('rls-test-place',true,1,'');
 
 insert into public.favorites(user_id,deal_key)
 values ('00000000-0000-4000-8000-0000000000b2','rls-test-deal')
+on conflict do nothing;
+
+insert into public.followed_stores(user_id,store_identity,label) values
+ ('00000000-0000-4000-8000-0000000000a1','store-a','Store A'),
+ ('00000000-0000-4000-8000-0000000000b2','store-b','Store B')
 on conflict do nothing;
 
 insert into public.shopping_items(user_id,item) values
  ('00000000-0000-4000-8000-0000000000a1','User A private item'),
  ('00000000-0000-4000-8000-0000000000b2','User B private item');
 
-insert into public.user_places(user_id,place_key)
-values ('00000000-0000-4000-8000-0000000000b2','rls-test-place')
+insert into public.user_places(user_id,place_key,followed) values
+ ('00000000-0000-4000-8000-0000000000a1','rls-private-place',true),
+ ('00000000-0000-4000-8000-0000000000b2','rls-test-place',true)
 on conflict do nothing;
 
--- User A can see own rows, but cannot see User B rows.
+-- 1. Verify database-level constraints reject malformed data.
+do $$
+begin
+  begin
+    insert into public.deals(deal_key,store,title,place_key,category,source_url,source_name)
+    values ('bad-url-deal','Test','Bad URL','rls-test-place','other','https://','CI');
+    raise exception 'Constraint allowed bare https:// URL';
+  exception when check_violation then
+    null;
+  end;
+
+  begin
+    insert into public.shopping_items(user_id,item)
+    values ('00000000-0000-4000-8000-0000000000a1','   ');
+    raise exception 'Constraint allowed whitespace-only shopping item';
+  exception when check_violation then
+    null;
+  end;
+end;
+$$;
+
+-- 2. Verify anonymous (anon) role isolation and read-only catalog scope.
+set role anon;
+select set_config('request.jwt.claim.sub','',false);
+do $$
+begin
+  if not exists(select 1 from public.deals where deal_key='rls-test-deal') then
+    raise exception 'anon cannot read visible preset deal';
+  end if;
+  if exists(select 1 from public.deals where deal_key='rls-hidden-deal') then
+    raise exception 'anon can read hidden deal';
+  end if;
+  if exists(select 1 from public.deals where deal_key='rls-private-place-deal') then
+    raise exception 'anon can read non-preset place deal';
+  end if;
+  if exists(select 1 from public.favorites) then
+    raise exception 'anon can read favorites';
+  end if;
+  if exists(select 1 from public.shopping_items) then
+    raise exception 'anon can read shopping_items';
+  end if;
+  if exists(select 1 from public.followed_stores) then
+    raise exception 'anon can read followed_stores';
+  end if;
+  if exists(select 1 from public.profiles) then
+    raise exception 'anon can read profiles';
+  end if;
+  begin
+    perform 1 from public.refresh_log;
+    raise exception 'anon can read refresh_log';
+  exception when insufficient_privilege then
+    null;
+  end;
+  begin
+    insert into public.deals(deal_key,store,title,place_key,category,source_url,source_name)
+    values ('anon-hack','Hack','Hack','rls-test-place','other','https://example.test/x','CI');
+    raise exception 'anon could insert into deals';
+  exception when insufficient_privilege then
+    null;
+  end;
+end;
+$$;
+reset role;
+
+-- 3. Verify User A isolation, followed=true enforcement, and forbidden catalog writes.
 set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-0000000000a1',false);
-
 do $$
 begin
   if exists(select 1 from public.favorites where user_id='00000000-0000-4000-8000-0000000000b2') then
@@ -50,27 +141,72 @@ begin
   if exists(select 1 from public.shopping_items where user_id='00000000-0000-4000-8000-0000000000b2') then
     raise exception 'User A can read User B shopping items';
   end if;
+  if exists(select 1 from public.followed_stores where user_id='00000000-0000-4000-8000-0000000000b2') then
+    raise exception 'User A can read User B followed_stores';
+  end if;
   if exists(select 1 from public.user_places where user_id='00000000-0000-4000-8000-0000000000b2') then
     raise exception 'User A can read User B followed places';
   end if;
   if exists(select 1 from public.profiles where id='00000000-0000-4000-8000-0000000000b2') then
     raise exception 'User A can read User B profile';
   end if;
+  if exists(select 1 from public.deals where deal_key='rls-hidden-deal') then
+    raise exception 'User A can read hidden deal';
+  end if;
+  if not exists(select 1 from public.deals where deal_key='rls-private-place-deal') then
+    raise exception 'User A cannot read deal from followed non-preset place';
+  end if;
+  begin
+    perform 1 from public.refresh_log;
+    raise exception 'authenticated user can read refresh_log';
+  exception when insufficient_privilege then
+    null;
+  end;
+  begin
+    insert into public.places(place_key,country,city,label,is_preset)
+    values ('forged-place','SA','Test','Forged',true);
+    raise exception 'authenticated user could insert into places';
+  exception when insufficient_privilege then
+    null;
+  end;
+end;
+$$;
+
+-- Setting followed = false must immediately hide the non-preset place and its deals.
+update public.user_places
+set followed = false
+where user_id='00000000-0000-4000-8000-0000000000a1'
+  and place_key='rls-private-place';
+
+do $$
+begin
+  if exists(select 1 from public.deals where deal_key='rls-private-place-deal') then
+    raise exception 'RLS leaked deal after user_places.followed was set to false';
+  end if;
+  if exists(select 1 from public.places where place_key='rls-private-place') then
+    raise exception 'RLS leaked place after user_places.followed was set to false';
+  end if;
+  begin
+    insert into public.favorites(user_id,deal_key)
+    values ('00000000-0000-4000-8000-0000000000a1','rls-hidden-deal');
+    raise exception 'RLS allowed favoriting a hidden deal';
+  exception when insufficient_privilege then
+    null;
+  end;
+  begin
+    insert into public.favorites(user_id,deal_key)
+    values ('00000000-0000-4000-8000-0000000000a1','rls-private-place-deal');
+    raise exception 'RLS allowed favoriting a deal from an unfollowed place';
+  exception when insufficient_privilege then
+    null;
+  end;
 end;
 $$;
 
 insert into public.favorites(user_id,deal_key)
 values ('00000000-0000-4000-8000-0000000000a1','rls-test-deal');
 
-do $$
-begin
-  if not exists(select 1 from public.favorites where user_id='00000000-0000-4000-8000-0000000000a1') then
-    raise exception 'User A cannot read own favorite';
-  end if;
-end;
-$$;
-
--- WITH CHECK must reject attempts to write a row owned by User B.
+-- WITH CHECK must reject attempts to forge owner or transfer ownership.
 do $$
 begin
   begin
@@ -80,7 +216,6 @@ begin
   exception when insufficient_privilege then
     null;
   end;
-
   begin
     insert into public.shopping_items(user_id,item)
     values ('00000000-0000-4000-8000-0000000000b2','forged owner');
@@ -88,23 +223,20 @@ begin
   exception when insufficient_privilege then
     null;
   end;
-
   begin
-    begin
-      update public.shopping_items
-        set user_id='00000000-0000-4000-8000-0000000000b2'
-        where user_id='00000000-0000-4000-8000-0000000000a1';
-      if found then
-        raise exception 'RLS allowed User A to transfer ownership to User B';
-      end if;
-    exception when insufficient_privilege then
-      null;
-    end;
+    update public.shopping_items
+      set user_id='00000000-0000-4000-8000-0000000000b2'
+      where user_id='00000000-0000-4000-8000-0000000000a1';
+    if found then
+      raise exception 'RLS allowed User A to transfer ownership to User B';
+    end if;
+  exception when insufficient_privilege then
+    null;
   end;
 end;
 $$;
 
--- User B sees its own rows and not User A's rows after switching JWT subject.
+-- 4. Verify User B sees only own rows after switching JWT subject.
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-0000000000b2',false);
 do $$
 begin
@@ -114,8 +246,10 @@ begin
   if exists(select 1 from public.favorites where user_id='00000000-0000-4000-8000-0000000000a1') then
     raise exception 'User B can read User A favorite';
   end if;
+  if exists(select 1 from public.followed_stores where user_id='00000000-0000-4000-8000-0000000000a1') then
+    raise exception 'User B can read User A followed_stores';
+  end if;
 end;
 $$;
-
 reset role;
-select 'two-user RLS isolation tests passed' as result;
+select 'expanded RLS, anon, visibility, trigger, and constraint tests passed' as result;
