@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   Pressable,
   RefreshControl,
   SafeAreaView,
@@ -55,7 +56,6 @@ export default function App() {
   const [favorites, setFavorites] = useState<string[]>([]);
   const [items, setItems] = useState<ShoppingItem[]>([]);
   const [session, setSession] = useState<Session | null>(null);
-  const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category>("all");
@@ -221,7 +221,7 @@ export default function App() {
             <SectionTitle title="اختر مدينتك" />
             <PlacePicker places={places} selected={selectedPlace} onSelect={setSelectedPlace} />
             <SectionTitle title="أحدث العروض" action="عرض الكل" onAction={() => setTab("deals")} />
-            {loading ? <ActivityIndicator color={C.blue} /> : visibleDeals.slice(0, 4).map((deal) =>
+            {visibleDeals.slice(0, 4).map((deal) =>
               <DealCard key={deal.deal_key} deal={deal} saved={favorites.includes(deal.deal_key)} onFavorite={() => void toggleFavorite(deal.deal_key)} />
             )}
             {!visibleDeals.length && <EmptyState title="لا توجد عروض منشورة حالياً" detail="ستظهر هنا العروض المتاحة بعد إضافتها إلى قاعدة البيانات." />}
@@ -303,7 +303,7 @@ function DealCard({ deal, saved, onFavorite }: { deal: Deal; saved: boolean; onF
     {!!deal.summary && <Text style={styles.dealSummary}>{deal.summary}</Text>}
     <View style={styles.dealMeta}><Text style={styles.categoryTag}>{categoryLabels[deal.category] ?? "أخرى"}</Text><Text style={styles.cityText}>{deal.city || deal.country}</Text></View>
     <Text style={styles.sourceText}>المصدر: {deal.source_name}{deal.end_date ? " · ينتهي " + deal.end_date : ""}</Text>
-    <Text style={styles.sourceLink}>رابط المصدر محفوظ في سجل العرض</Text>
+    <Pressable onPress={() => void Linking.openURL(deal.source_url).catch(() => Alert.alert("تعذر فتح الرابط", "تحقق من اتصالك بالإنترنت."))}><Text style={styles.sourceLink}>عرض المصدر الأصلي ↗</Text></Pressable>
   </View>;
 }
 function EmptyState({ title, detail, action, onAction }: { title: string; detail: string; action?: string; onAction?: () => void }) {

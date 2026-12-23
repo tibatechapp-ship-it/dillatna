@@ -12,9 +12,6 @@
     },
     "android": {
       "package": "com.tibatechapp.dillatna"
-    },
-    "web": {
-      "bundler": "metro"
     }
   }
 }
