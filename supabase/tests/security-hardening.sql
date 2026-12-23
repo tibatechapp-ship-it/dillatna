@@ -57,6 +57,7 @@ execute function public.rls_auto_enable();
 \ir ../migrations/20261223120019_index_foreign_keys.sql
 \ir ../migrations/20261223120032_tighten_rls_and_constraints.sql
 \ir ../migrations/20261223120113_least_privilege_api_grants.sql
+\ir ../migrations/20261223120113_least_privilege_api_grants.sql
 
 -- Verify client roles no longer have direct EXECUTE, including inherited PUBLIC.
 do $$
@@ -221,6 +222,7 @@ $auth_uid$;
 \ir ../migrations/20261223120008_harden_public_function_privileges.sql
 \ir ../migrations/20261223120019_index_foreign_keys.sql
 \ir ../migrations/20261223120032_tighten_rls_and_constraints.sql
+\ir ../migrations/20261223120113_least_privilege_api_grants.sql
 
 do $assert$
 begin
