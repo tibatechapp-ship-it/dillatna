@@ -186,4 +186,97 @@ begin
 end;
 $$;
 
-select 'database security migration tests passed' as result;
+
+select 'existing-database security migration tests passed' as result;
+
+-- Verify the clean-install path where the optional hosted-project event helper
+-- does not exist. Roles are cluster-wide and were created in the first database.
+create database dillatna_fresh_install;
+\connect dillatna_fresh_install
+
+create schema auth;
+create table auth.users (
+  id uuid primary key,
+  raw_user_meta_data jsonb not null default '{}'::jsonb
+);
+create function auth.uid()
+returns uuid
+language sql
+stable
+as $
+  select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid;
+$;
+
+\ir ../migrations/202612230001_initial_schema.sql
+\ir ../migrations/202612230002_harden_public_function_privileges.sql
+\ir ../migrations/202612230003_index_foreign_keys.sql
+
+do $
+begin
+  if pg_catalog.to_regprocedure('public.rls_auto_enable()') is not null then
+    raise exception 'fresh install unexpectedly contains rls_auto_enable()';
+  end if;
+
+  if has_function_privilege('anon', 'public.handle_new_user()', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.handle_new_user()', 'EXECUTE') then
+    raise exception 'client role can execute handle_new_user() on fresh install';
+  end if;
+
+  if has_function_privilege('anon', 'public.set_updated_at()', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.set_updated_at()', 'EXECUTE') then
+    raise exception 'client role can execute set_updated_at() on fresh install';
+  end if;
+
+  if not (
+    select coalesce(proconfig, array[]::text[]) @> array['search_path=""']
+    from pg_catalog.pg_proc
+    where oid = 'public.handle_new_user()'::regprocedure
+  ) then
+    raise exception 'fresh handle_new_user search_path is not pinned';
+  end if;
+
+  if not (
+    select coalesce(proconfig, array[]::text[]) @> array['search_path=""']
+    from pg_catalog.pg_proc
+    where oid = 'public.set_updated_at()'::regprocedure
+  ) then
+    raise exception 'fresh set_updated_at search_path is not pinned';
+  end if;
+end;
+$;
+
+insert into auth.users (id, raw_user_meta_data)
+values (
+  '00000000-0000-4000-8000-000000000002',
+  '{"display_name":"Fresh Install CI"}'::jsonb
+);
+
+do $
+begin
+  if not exists (
+    select 1 from public.profiles
+    where id = '00000000-0000-4000-8000-000000000002'
+      and display_name = 'Fresh Install CI'
+  ) then
+    raise exception 'fresh-install handle_new_user trigger did not create profile';
+  end if;
+end;
+$;
+
+update public.profiles
+set updated_at = '2000-01-01 00:00:00+00'
+where id = '00000000-0000-4000-8000-000000000002';
+
+do $
+begin
+  if not exists (
+    select 1 from public.profiles
+    where id = '00000000-0000-4000-8000-000000000002'
+      and updated_at > '2000-01-01 00:00:00+00'::timestamptz
+  ) then
+    raise exception 'fresh-install set_updated_at trigger did not update timestamp';
+  end if;
+end;
+$;
+
+select 'fresh-install security migration tests passed' as result;
