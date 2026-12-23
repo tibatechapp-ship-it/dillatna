@@ -1,10 +1,9 @@
-import { StatusBar } from "expo-status-bar";
-import { StyleSheet, Text, View } from "react-native";
+import { StatusBar, StyleSheet, Text, View } from "react-native";
 
 export default function App() {
   return (
     <View style={styles.screen}>
-      <StatusBar style="dark" />
+      <StatusBar barStyle="dark-content" />
       <View style={styles.header}>
         <Text style={styles.brand}>دِلّتنا</Text>
         <Text style={styles.tagline}>وفّر بذكاء، وتسوق بالقرب منك</Text>
