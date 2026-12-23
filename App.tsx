@@ -9,7 +9,6 @@ export default function App() {
         <Text style={styles.brand}>دِلّتنا</Text>
         <Text style={styles.tagline}>وفّر بذكاء، وتسوق بالقرب منك</Text>
       </View>
-
       <View style={styles.content}>
         <Text style={styles.eyebrow}>منصتك للعروض والتوفير</Text>
         <Text style={styles.title}>كل ما يستحق التوفير، في مكان واحد.</Text>
@@ -22,21 +21,13 @@ export default function App() {
           <Text style={styles.statusText}>مرحلة التأسيس — قريباً</Text>
         </View>
       </View>
-
       <Text style={styles.footer}>دِلّتنا · التوفير أقرب</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: "#F7F8FC",
-    paddingHorizontal: 24,
-    paddingTop: 72,
-    paddingBottom: 28,
-    writingDirection: "rtl",
-  },
+  screen: { flex: 1, backgroundColor: "#F7F8FC", paddingHorizontal: 24, paddingTop: 72, paddingBottom: 28, writingDirection: "rtl" },
   header: { alignItems: "flex-start" },
   brand: { color: "#142B52", fontSize: 30, fontWeight: "800" },
   tagline: { color: "#64748B", fontSize: 14, marginTop: 6 },
