@@ -90,12 +90,16 @@ begin
   end;
 
   begin
-    update public.shopping_items
-      set user_id='00000000-0000-4000-8000-0000000000b2'
-      where user_id='00000000-0000-4000-8000-0000000000a1';
-    if found then
-      raise exception 'RLS allowed User A to transfer ownership to User B';
-    end if;
+    begin
+      update public.shopping_items
+        set user_id='00000000-0000-4000-8000-0000000000b2'
+        where user_id='00000000-0000-4000-8000-0000000000a1';
+      if found then
+        raise exception 'RLS allowed User A to transfer ownership to User B';
+      end if;
+    exception when insufficient_privilege then
+      null;
+    end;
   end;
 end;
 $$;
