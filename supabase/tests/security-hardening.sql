@@ -4,11 +4,13 @@
 -- This runs only in an ephemeral PostgreSQL 17 CI service, never in production.
 create role anon nologin;
 create role authenticated nologin;
+
 create schema auth;
 create table auth.users (
   id uuid primary key,
   raw_user_meta_data jsonb not null default '{}'::jsonb
 );
+
 create function auth.uid()
 returns uuid
 language sql
@@ -53,6 +55,7 @@ execute function public.rls_auto_enable();
 
 \ir ../migrations/202612230002_harden_public_function_privileges.sql
 \ir ../migrations/202612230003_index_foreign_keys.sql
+\ir ../migrations/202612230004_tighten_rls_and_constraints.sql
 
 -- Verify client roles no longer have direct EXECUTE, including inherited PUBLIC.
 do $$
@@ -97,7 +100,6 @@ begin
   ) then
     raise exception 'handle_new_user search_path is not pinned to empty';
   end if;
-
   if not (
     select coalesce(proconfig, array[]::text[]) @> array['search_path=pg_catalog']
     from pg_catalog.pg_proc
@@ -105,7 +107,6 @@ begin
   ) then
     raise exception 'rls_auto_enable search_path is not pinned to pg_catalog';
   end if;
-
   if not (
     select coalesce(proconfig, array[]::text[]) @> array['search_path=""']
     from pg_catalog.pg_proc
@@ -154,7 +155,6 @@ $$;
 
 -- Verify the retained event trigger still auto-enables RLS on new public tables.
 create table public.__rls_hardening_probe (id integer);
-
 do $$
 begin
   if not (
@@ -167,7 +167,7 @@ begin
 end;
 $$;
 
--- Verify the four foreign-key indexes introduced by migration 003 exist.
+-- Verify the foreign-key and partial indexes introduced by migrations 003 and 004 exist.
 do $$
 declare
   index_name text;
@@ -176,7 +176,9 @@ begin
     'idx_favorites_deal_key',
     'idx_refresh_log_place_key',
     'idx_shopping_items_deal_key',
-    'idx_user_places_place_key'
+    'idx_user_places_place_key',
+    'idx_profiles_my_place_key',
+    'idx_deals_visible_fetched_at'
   ]
   loop
     if pg_catalog.to_regclass('public.' || index_name) is null then
@@ -185,7 +187,6 @@ begin
   end loop;
 end;
 $$;
-
 
 select 'existing-database security migration tests passed' as result;
 
@@ -199,6 +200,7 @@ create table auth.users (
   id uuid primary key,
   raw_user_meta_data jsonb not null default '{}'::jsonb
 );
+
 create function auth.uid()
 returns uuid
 language sql
@@ -210,23 +212,21 @@ $auth_uid$;
 \ir ../migrations/202612230001_initial_schema.sql
 \ir ../migrations/202612230002_harden_public_function_privileges.sql
 \ir ../migrations/202612230003_index_foreign_keys.sql
+\ir ../migrations/202612230004_tighten_rls_and_constraints.sql
 
 do $assert$
 begin
   if pg_catalog.to_regprocedure('public.rls_auto_enable()') is not null then
     raise exception 'fresh install unexpectedly contains rls_auto_enable()';
   end if;
-
   if has_function_privilege('anon', 'public.handle_new_user()', 'EXECUTE')
      or has_function_privilege('authenticated', 'public.handle_new_user()', 'EXECUTE') then
     raise exception 'client role can execute handle_new_user() on fresh install';
   end if;
-
   if has_function_privilege('anon', 'public.set_updated_at()', 'EXECUTE')
      or has_function_privilege('authenticated', 'public.set_updated_at()', 'EXECUTE') then
     raise exception 'client role can execute set_updated_at() on fresh install';
   end if;
-
   if not (
     select coalesce(proconfig, array[]::text[]) @> array['search_path=""']
     from pg_catalog.pg_proc
@@ -234,7 +234,6 @@ begin
   ) then
     raise exception 'fresh handle_new_user search_path is not pinned';
   end if;
-
   if not (
     select coalesce(proconfig, array[]::text[]) @> array['search_path=""']
     from pg_catalog.pg_proc
