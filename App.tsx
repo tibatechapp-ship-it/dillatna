@@ -20,6 +20,7 @@ type Tab = "home" | "deals" | "saved" | "list" | "account";
 type Category = "all" | "groceries" | "electronics" | "home" | "fashion" | "other";
 type Deal = {
   deal_key: string;
+  place_key: string;
   store: string;
   title: string;
   category: Exclude<Category, "all">;
@@ -70,9 +71,10 @@ export default function App() {
 
   const loadPublicData = useCallback(async () => {
     if (!supabase) return;
+    setError("");
     const [dealsResult, placesResult] = await Promise.all([
       supabase.from("deals")
-        .select("deal_key,store,title,category,summary,city,country,end_date,source_url,source_name")
+        .select("deal_key,place_key,store,title,category,summary,city,country,end_date,source_url,source_name")
         .eq("hidden", false).order("fetched_at", { ascending: false }).limit(100),
       supabase.from("places")
         .select("place_key,country,city,label,is_preset")
@@ -120,7 +122,7 @@ export default function App() {
 
   const visibleDeals = useMemo(() => deals.filter((deal) => {
     const matchesCategory = category === "all" || deal.category === category;
-    const matchesPlace = selectedPlace === "all" || deal.city === selectedPlace;
+    const matchesPlace = selectedPlace === "all" || deal.place_key === selectedPlace;
     const term = query.trim().toLocaleLowerCase();
     const matchesQuery = !term || [deal.title, deal.store, deal.summary, deal.city]
       .some((value) => value?.toLocaleLowerCase().includes(term));
@@ -199,7 +201,7 @@ export default function App() {
         </View>
         <View style={styles.locationChip}>
           <Text style={styles.locationIcon}>⌖</Text>
-          <Text style={styles.locationText}>{selectedPlace === "all" ? "كل المدن" : selectedPlace}</Text>
+          <Text style={styles.locationText}>{selectedPlace === "all" ? "كل المدن" : (places.find((place) => place.place_key === selectedPlace)?.label || "المدينة")}</Text>
         </View>
       </View>
       <ScrollView
@@ -293,7 +295,7 @@ function PlacePicker({ places, selected, onSelect }: { places: Place[]; selected
   if (!places.length) return <Text style={styles.helper}>لم تُضف مدن إلى قاعدة البيانات بعد.</Text>;
   return <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
     <Pressable onPress={() => onSelect("all")} style={[styles.chip, selected === "all" && styles.chipActive]}><Text style={[styles.chipText, selected === "all" && styles.chipTextActive]}>كل المدن</Text></Pressable>
-    {places.map((place) => <Pressable key={place.place_key} onPress={() => onSelect(place.city)} style={[styles.chip, selected === place.city && styles.chipActive]}><Text style={[styles.chipText, selected === place.city && styles.chipTextActive]}>{place.label || place.city}</Text></Pressable>)}
+    {places.map((place) => <Pressable key={place.place_key} onPress={() => onSelect(place.place_key)} style={[styles.chip, selected === place.place_key && styles.chipActive]}><Text style={[styles.chipText, selected === place.city && styles.chipTextActive]}>{place.label || place.city}</Text></Pressable>)}
   </ScrollView>;
 }
 function DealCard({ deal, saved, onFavorite }: { deal: Deal; saved: boolean; onFavorite: () => void }) {
