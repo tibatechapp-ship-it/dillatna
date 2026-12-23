@@ -2,7 +2,8 @@
 
 -- Two-user RLS isolation tests. Runs only against the ephemeral PostgreSQL
 -- database created by database-security.yml, never against hosted production.
-grant usage on schema public to anon, authenticated;
+grant usage on schema public, auth to anon, authenticated;
+grant execute on function auth.uid() to anon, authenticated;
 grant select on public.places, public.deals, public.profiles,
   public.user_places, public.favorites, public.followed_stores,
   public.shopping_items, public.place_refresh, public.refresh_log
