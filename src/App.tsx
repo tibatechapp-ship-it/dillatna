@@ -160,20 +160,22 @@ export default function App() {
       .select(DEAL_COLUMNS)
       .eq("hidden", false)
       .in("deal_key", keysToFetch)
-      .then(({ data, error }) => {
-        if (reqId !== extraFavReqIdRef.current) return;
-        if (error) {
-          setExtraFavError("تعذّر تحميل بعض العروض القديمة المحفوظة في المفضلة.");
-          return;
-        }
-        setExtraFavError("");
-        setExtraFavoriteDeals((data ?? []) as Deal[]);
-      })
-      .catch(() => {
-        if (reqId === extraFavReqIdRef.current) {
-          setExtraFavError("تعذّر تحميل بعض العروض القديمة المحفوظة بسبب مشكلة اتصال غير متوقعة.");
-        }
-      });
+      .then(
+        ({ data, error }) => {
+          if (reqId !== extraFavReqIdRef.current) return;
+          if (error) {
+            setExtraFavError("تعذّر تحميل بعض العروض القديمة المحفوظة في المفضلة.");
+            return;
+          }
+          setExtraFavError("");
+          setExtraFavoriteDeals((data ?? []) as Deal[]);
+        },
+        () => {
+          if (reqId === extraFavReqIdRef.current) {
+            setExtraFavError("تعذّر تحميل بعض العروض القديمة المحفوظة بسبب مشكلة اتصال غير متوقعة.");
+          }
+        },
+      );
   }, [missingFavoriteKeysKey, session]);
 
   const refresh = useCallback(async () => {
