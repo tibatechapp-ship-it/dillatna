@@ -193,7 +193,7 @@ export default function App() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <StatusBar barStyle="dark-content" backgroundColor={C.bg} />
+      <StatusBar barStyle="dark-content" />
       <View style={styles.topbar}>
         <View>
           <Text style={styles.brand}>دِلّتنا</Text>
