@@ -29,8 +29,9 @@ insert into public.favorites(user_id,deal_key)
 values ('00000000-0000-4000-8000-0000000000b2','rls-test-deal')
 on conflict do nothing;
 
-insert into public.shopping_items(user_id,item)
-values ('00000000-0000-4000-8000-0000000000b2','User B private item');
+insert into public.shopping_items(user_id,item) values
+ ('00000000-0000-4000-8000-0000000000a1','User A private item'),
+ ('00000000-0000-4000-8000-0000000000b2','User B private item');
 
 insert into public.user_places(user_id,place_key)
 values ('00000000-0000-4000-8000-0000000000b2','rls-test-place')
