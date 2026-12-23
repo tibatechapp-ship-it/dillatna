@@ -31,4 +31,5 @@ jobs:
         run: |
           container_id="$(docker ps --filter "ancestor=postgres:17" --format '{{.ID}}' | head -n 1)"
           test -n "$container_id"
-          docker exec -i "$container_id" psql -U postgres -d postgres --set ON_ERROR_STOP=1 < supabase/tests/security-hardening.sql
+          docker cp supabase "$container_id:/tmp/dillatna-supabase"
+          docker exec "$container_id" psql -U postgres -d postgres --set ON_ERROR_STOP=1 --file /tmp/dillatna-supabase/tests/security-hardening.sql
