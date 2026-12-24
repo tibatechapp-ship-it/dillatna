@@ -69,52 +69,64 @@ export default function App() {
     if (!supabase) return;
     const reqId = ++publicReqIdRef.current;
     const nextErrors: string[] = [];
-    const [dealsResult, placesResult] = await Promise.all([
-      supabase.from("deals")
-        .select(DEAL_COLUMNS)
-        .eq("hidden", false)
-        .order("fetched_at", { ascending: false })
-        .limit(100),
-      supabase.from("places")
-        .select("place_key,country,city,label,is_preset")
-        .order("sort_order", { ascending: true }),
-    ]);
-    if (reqId !== publicReqIdRef.current) return;
-    if (dealsResult.error) nextErrors.push("تعذّر تحميل العروض. حاول التحديث لاحقاً.");
-    else setDeals((dealsResult.data ?? []) as Deal[]);
-    if (placesResult.error) {
-      nextErrors.push("تعذّر تحميل المدن المتاحة.");
-    } else {
-      setPlaces((placesResult.data ?? []) as Place[]);
-      setPlacesLoaded(true);
+    try {
+      const [dealsResult, placesResult] = await Promise.all([
+        supabase.from("deals")
+          .select(DEAL_COLUMNS)
+          .eq("hidden", false)
+          .order("fetched_at", { ascending: false })
+          .limit(100),
+        supabase.from("places")
+          .select("place_key,country,city,label,is_preset")
+          .order("sort_order", { ascending: true }),
+      ]);
+      if (reqId !== publicReqIdRef.current) return;
+      if (dealsResult.error) nextErrors.push("تعذّر تحميل العروض. حاول التحديث لاحقاً.");
+      else setDeals((dealsResult.data ?? []) as Deal[]);
+      if (placesResult.error) {
+        nextErrors.push("تعذّر تحميل المدن المتاحة.");
+      } else {
+        setPlaces((placesResult.data ?? []) as Place[]);
+        setPlacesLoaded(true);
+      }
+      setPublicErrors(nextErrors);
+    } catch {
+      if (reqId === publicReqIdRef.current) {
+        setPublicErrors(["تعذّر تحميل بيانات التطبيق بسبب مشكلة اتصال غير متوقعة. حاول مجدداً."]);
+      }
     }
-    setPublicErrors(nextErrors);
   }, []);
 
   const loadPrivateData = useCallback(async (userId: string) => {
     if (!supabase) return;
     const reqId = ++privateReqIdRef.current;
     const nextErrors: string[] = [];
-    const [favoriteResult, listResult] = await Promise.all([
-      supabase.from("favorites").select("deal_key").eq("user_id", userId),
-      supabase
-        .from("shopping_items")
-        .select("id,item,qty,store")
-        .eq("user_id", userId)
-        .order("created_at", { ascending: false }),
-    ]);
-    if (reqId !== privateReqIdRef.current) return;
-    if (favoriteResult.error) {
-      nextErrors.push("تعذّر تحميل المفضلة حالياً.");
-    } else {
-      setFavorites((favoriteResult.data ?? []).map((row) => row.deal_key));
+    try {
+      const [favoriteResult, listResult] = await Promise.all([
+        supabase.from("favorites").select("deal_key").eq("user_id", userId),
+        supabase
+          .from("shopping_items")
+          .select("id,item,qty,store")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false }),
+      ]);
+      if (reqId !== privateReqIdRef.current) return;
+      if (favoriteResult.error) {
+        nextErrors.push("تعذّر تحميل المفضلة حالياً.");
+      } else {
+        setFavorites((favoriteResult.data ?? []).map((row) => row.deal_key));
+      }
+      if (listResult.error) {
+        nextErrors.push("تعذّر تحميل قائمة التسوق حالياً.");
+      } else {
+        setItems((listResult.data ?? []) as ShoppingItem[]);
+      }
+      setPrivateErrors(nextErrors);
+    } catch {
+      if (reqId === privateReqIdRef.current) {
+        setPrivateErrors(["تعذّر تحميل بيانات حسابك بسبب مشكلة اتصال غير متوقعة. حاول مجدداً."]);
+      }
     }
-    if (listResult.error) {
-      nextErrors.push("تعذّر تحميل قائمة التسوق حالياً.");
-    } else {
-      setItems((listResult.data ?? []) as ShoppingItem[]);
-    }
-    setPrivateErrors(nextErrors);
   }, []);
 
   const favoriteSet = useMemo(() => new Set(favorites), [favorites]);
@@ -148,22 +160,34 @@ export default function App() {
       .select(DEAL_COLUMNS)
       .eq("hidden", false)
       .in("deal_key", keysToFetch)
-      .then(({ data, error }) => {
-        if (reqId !== extraFavReqIdRef.current) return;
-        if (error) {
-          setExtraFavError("تعذّر تحميل بعض العروض القديمة المحفوظة في المفضلة.");
-          return;
-        }
-        setExtraFavError("");
-        setExtraFavoriteDeals((data ?? []) as Deal[]);
-      });
+      .then(
+        ({ data, error }) => {
+          if (reqId !== extraFavReqIdRef.current) return;
+          if (error) {
+            setExtraFavError("تعذّر تحميل بعض العروض القديمة المحفوظة في المفضلة.");
+            return;
+          }
+          setExtraFavError("");
+          setExtraFavoriteDeals((data ?? []) as Deal[]);
+        },
+        () => {
+          if (reqId === extraFavReqIdRef.current) {
+            setExtraFavError("تعذّر تحميل بعض العروض القديمة المحفوظة بسبب مشكلة اتصال غير متوقعة.");
+          }
+        },
+      );
   }, [missingFavoriteKeysKey, session]);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
-    await loadPublicData();
-    if (session?.user.id) await loadPrivateData(session.user.id);
-    setRefreshing(false);
+    try {
+      await loadPublicData();
+      if (session?.user.id) await loadPrivateData(session.user.id);
+    } catch {
+      Alert.alert("تعذّر التحديث", "تحقق من اتصالك بالإنترنت وحاول مرة أخرى.");
+    } finally {
+      setRefreshing(false);
+    }
   }, [loadPublicData, loadPrivateData, session]);
 
   useEffect(() => {
@@ -251,6 +275,11 @@ export default function App() {
         );
         Alert.alert("لم يتم حفظ التغيير", "تحقق من الاتصال ثم حاول مرة أخرى.");
       }
+    } catch {
+      setFavorites((current) =>
+        exists ? [dealKey, ...current] : current.filter((key) => key !== dealKey),
+      );
+      Alert.alert("لم يتم حفظ التغيير", "حدث خطأ غير متوقع. تحقق من الاتصال وحاول مرة أخرى.");
     } finally {
       pendingFavoriteKeysRef.current.delete(dealKey);
     }
@@ -263,27 +292,35 @@ export default function App() {
       Alert.alert("النص طويل جداً", "اختصر اسم المنتج إلى 200 حرف أو أقل.");
       return;
     }
-    const result = await supabase
-      .from("shopping_items")
-      .insert({ user_id: session.user.id, item: value, qty: 1, store: "" })
-      .select("id,item,qty,store")
-      .single();
-    if (result.error) Alert.alert("تعذرت الإضافة", "حاول مرة أخرى.");
-    else {
-      setItems((current) => [result.data as ShoppingItem, ...current]);
-      setNewItem("");
+    try {
+      const result = await supabase
+        .from("shopping_items")
+        .insert({ user_id: session.user.id, item: value, qty: 1, store: "" })
+        .select("id,item,qty,store")
+        .single();
+      if (result.error) Alert.alert("تعذرت الإضافة", "حاول مرة أخرى.");
+      else {
+        setItems((current) => [result.data as ShoppingItem, ...current]);
+        setNewItem("");
+      }
+    } catch {
+      Alert.alert("تعذرت الإضافة", "حدث خطأ غير متوقع. تحقق من الاتصال وحاول مرة أخرى.");
     }
   }
 
   async function removeShoppingItem(id: number) {
     if (!supabase || !session) return;
-    const result = await supabase
-      .from("shopping_items")
-      .delete()
-      .eq("id", id)
-      .eq("user_id", session.user.id);
-    if (result.error) Alert.alert("تعذر الحذف", "حاول مرة أخرى.");
-    else setItems((current) => current.filter((item) => item.id !== id));
+    try {
+      const result = await supabase
+        .from("shopping_items")
+        .delete()
+        .eq("id", id)
+        .eq("user_id", session.user.id);
+      if (result.error) Alert.alert("تعذر الحذف", "حاول مرة أخرى.");
+      else setItems((current) => current.filter((item) => item.id !== id));
+    } catch {
+      Alert.alert("تعذر الحذف", "حدث خطأ غير متوقع. تحقق من الاتصال وحاول مرة أخرى.");
+    }
   }
 
   async function submitAuth() {
@@ -303,34 +340,43 @@ export default function App() {
       return;
     }
     setAuthBusy(true);
-    const result = authMode === "signup"
-      ? await supabase.auth.signUp({
-          email: normalizedEmail,
-          password,
-          options: { data: { display_name: displayName.trim().slice(0, 100) } },
-        })
-      : await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
-    setAuthBusy(false);
-    if (result.error) {
-      Alert.alert("تعذر إكمال العملية", mapAuthError(result.error.message));
-      return;
-    }
-    setPassword("");
-    if (authMode === "signup" && !result.data.session) {
-      Alert.alert("تحقق من بريدك", "أرسلنا رسالة تحقق إذا كان تأكيد البريد مفعلاً في إعدادات المشروع.");
+    try {
+      const result = authMode === "signup"
+        ? await supabase.auth.signUp({
+            email: normalizedEmail,
+            password,
+            options: { data: { display_name: displayName.trim().slice(0, 100) } },
+          })
+        : await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
+      if (result.error) {
+        Alert.alert("تعذر إكمال العملية", mapAuthError(result.error.message));
+        return;
+      }
+      setPassword("");
+      if (authMode === "signup" && !result.data.session) {
+        Alert.alert("تحقق من بريدك", "أرسلنا رسالة تحقق إذا كان تأكيد البريد مفعلاً في إعدادات المشروع.");
+      }
+    } catch {
+      Alert.alert("تعذر إكمال العملية", "حدث خطأ غير متوقع. تحقق من الاتصال وحاول مرة أخرى.");
+    } finally {
+      setAuthBusy(false);
     }
   }
 
   async function signOut() {
     if (!supabase) return;
-    const result = await supabase.auth.signOut();
-    if (result.error) {
-      Alert.alert("تعذر تسجيل الخروج", mapAuthError(result.error.message));
-      return;
+    try {
+      const result = await supabase.auth.signOut();
+      if (result.error) {
+        Alert.alert("تعذر تسجيل الخروج", mapAuthError(result.error.message));
+        return;
+      }
+      pendingFavoriteKeysRef.current.clear();
+      setPassword("");
+      setDisplayName("");
+    } catch {
+      Alert.alert("تعذر تسجيل الخروج", "حدث خطأ غير متوقع. حاول مرة أخرى.");
     }
-    pendingFavoriteKeysRef.current.clear();
-    setPassword("");
-    setDisplayName("");
   }
 
   const combinedErrors = [
