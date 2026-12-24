@@ -35,8 +35,19 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
       - run: npm run typecheck
       - run: npm run doctor
-      # src/config/env.ts safely guards undefined EXPO_PUBLIC_* vars; release builds inject real values.
-      - run: npx expo export --platform android
+      - name: Load and validate public Supabase configuration
+        run: |
+          set -a
+          . ./.env
+          set +a
+          test -n "$EXPO_PUBLIC_SUPABASE_URL"
+          test -n "$EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
+      - name: Export Android bundle with Supabase configuration
+        run: |
+          set -a
+          . ./.env
+          set +a
+          npx expo export --platform android
 
   android-apk:
     needs: checks
