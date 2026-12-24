@@ -1,12 +1,15 @@
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim();
-const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY?.trim();
+const supabasePublishableKey =
+  process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim() ||
+  // Backward compatibility for existing local/EAS environments during key migration.
+  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY?.trim();
 
-// Only treat a syntactically valid HTTPS project URL as configured, so a malformed
-// value never reaches createClient and the app degrades to the offline notice instead.
+// Only accept an HTTPS Supabase project URL; malformed values must never reach createClient.
 const hasValidSupabaseUrl = /^https:\/\/[^\s/]+\.[^\s/]+/.test(supabaseUrl ?? "");
 
 export const env = {
   supabaseUrl,
-  supabaseAnonKey,
-  hasSupabaseConfig: Boolean(hasValidSupabaseUrl && supabaseUrl && supabaseAnonKey),
+  // Keep the existing property name to avoid changing consumers in this patch.
+  supabaseAnonKey: supabasePublishableKey,
+  hasSupabaseConfig: Boolean(hasValidSupabaseUrl && supabaseUrl && supabasePublishableKey),
 } as const;
