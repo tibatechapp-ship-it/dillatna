@@ -51,6 +51,19 @@ async function hideSplash() {
 const DEAL_COLUMNS =
   "deal_key,place_key,store,title,category,summary,city,country,end_date,source_url,source_name";
 
+// Riyadh (Saudi Arabia) stays at UTC+3 year-round, so a fixed offset is exact.
+function todayInRiyadh(): string {
+  return new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+// PostgREST OR expression: only deals with no end_date or an end_date that has not
+// passed yet. Computed at query time so long-running sessions never serve stale expiry.
+function notExpiredFilter(): string {
+  return `end_date.is.null,end_date.gte.${todayInRiyadh()}`;
+}
+// supabase-js builds one URL per query; small .in() batches keep large saved
+// favorites lists well below practical URL length limits.
+const DEAL_KEY_CHUNK_SIZE = 50;
+
 export default function App() {
   const [tab, setTab] = useState<Tab>("home");
   const [deals, setDeals] = useState<Deal[]>([]);
@@ -83,6 +96,8 @@ export default function App() {
   // Map<dealKey, lockToken>: the token check keeps an in-flight rollback from clobbering
   // favorites state that already belongs to a newer session (e.g. sign-out then sign-in).
   const pendingFavoriteKeysRef = useRef<Map<string, symbol>>(new Map());
+  // Prevent rapid double-taps on "add" from inserting duplicate shopping rows.
+  const addItemBusyRef = useRef(false);
 
   const loadPublicData = useCallback(async () => {
     if (!supabase) return;
@@ -93,6 +108,7 @@ export default function App() {
         supabase.from("deals")
           .select(DEAL_COLUMNS)
           .eq("hidden", false)
+          .or(notExpiredFilter())
           .order("fetched_at", { ascending: false })
           .limit(100),
         supabase.from("places")
@@ -178,27 +194,39 @@ export default function App() {
     }
     const keysToFetch = JSON.parse(missingFavoriteKeysKey) as string[];
     const reqId = ++extraFavReqIdRef.current;
-    supabase
-      .from("deals")
-      .select(DEAL_COLUMNS)
-      .eq("hidden", false)
-      .in("deal_key", keysToFetch)
-      .then(
-        ({ data, error }) => {
-          if (reqId !== extraFavReqIdRef.current) return;
-          if (error) {
-            setExtraFavError("تعذّر تحميل بعض العروض القديمة المحفوظة في المفضلة.");
-            return;
-          }
-          setExtraFavError("");
-          setExtraFavoriteDeals((data ?? []) as Deal[]);
-        },
-        () => {
-          if (reqId === extraFavReqIdRef.current) {
-            setExtraFavError("تعذّر تحميل بعض العروض القديمة المحفوظة بسبب مشكلة اتصال غير متوقعة.");
-          }
-        },
-      );
+    // Narrowed client captured locally so the batched callbacks keep the non-null type.
+    const client = supabase;
+    // Fetch in small batches so a large saved list never exceeds URL length limits.
+    const chunks: string[][] = [];
+    for (let i = 0; i < keysToFetch.length; i += DEAL_KEY_CHUNK_SIZE) {
+      chunks.push(keysToFetch.slice(i, i + DEAL_KEY_CHUNK_SIZE));
+    }
+    Promise.all(
+      chunks.map((chunk) =>
+        client
+          .from("deals")
+          .select(DEAL_COLUMNS)
+          .eq("hidden", false)
+          .or(notExpiredFilter())
+          .in("deal_key", chunk),
+      ),
+    ).then(
+      (results) => {
+        if (reqId !== extraFavReqIdRef.current) return;
+        const failed = results.find((result) => result.error);
+        if (failed) {
+          setExtraFavError("تعذّر تحميل بعض العروض القديمة المحفوظة في المفضلة.");
+          return;
+        }
+        setExtraFavError("");
+        setExtraFavoriteDeals(results.flatMap((result) => (result.data ?? []) as Deal[]));
+      },
+      () => {
+        if (reqId === extraFavReqIdRef.current) {
+          setExtraFavError("تعذّر تحميل بعض العروض القديمة المحفوظة بسبب مشكلة اتصال غير متوقعة.");
+        }
+      },
+    );
   }, [missingFavoriteKeysKey, session, refreshTick]);
 
   const refresh = useCallback(async () => {
@@ -260,8 +288,9 @@ export default function App() {
     // Verified @supabase/supabase-js ^2.90.0 (>= 2.38.0) emits INITIAL_SESSION on subscribe.
     const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
       setSession(nextSession);
-      if (event === "TOKEN_REFRESHED") {
-        // Keep the refreshed token in state without triggering redundant data fetches.
+      if (event === "TOKEN_REFRESHED" || event === "USER_UPDATED" || event === "PASSWORD_RECOVERY") {
+        // Keep the session in state without triggering redundant data fetches:
+        // these events never change which rows the user can see.
         return;
       }
       void loadPublicData();
@@ -364,6 +393,8 @@ export default function App() {
       Alert.alert("النص طويل جداً", "اختصر اسم المنتج إلى 200 حرف أو أقل.");
       return;
     }
+    if (addItemBusyRef.current) return;
+    addItemBusyRef.current = true;
     try {
       const result = await supabase
         .from("shopping_items")
@@ -377,6 +408,8 @@ export default function App() {
       }
     } catch {
       Alert.alert("تعذرت الإضافة", "حدث خطأ غير متوقع. تحقق من الاتصال وحاول مرة أخرى.");
+    } finally {
+      addItemBusyRef.current = false;
     }
   }
 
