@@ -1,5 +1,20 @@
 # سجل التغييرات — دِلّتنا
 
+## V9 — 24 ديسمبر 2026 (جولة مراجعة ما قبل الدمج على PR #32)
+
+الجولة الثانية من المراجعة العميقة (المخطط + الكود) قبل دمج V8، مستندة إلى الأنماط الموثقة في المشاريع المرجعية (Supabase وExpo وReact Native).
+
+### المخطط — أقل امتياز على مستوى الأعمدة
+- هجرة `20261224120002_limit_place_refresh_columns.sql` (0007): سحب SELECT على مستوى الجدول من `place_refresh` واستبداله بمنح الأعمدة `(place_key, last_attempt_at, last_ok_at, deal_count)` فقط — عمود `last_error` (تشخيص الاستيعاب من جانب الخادم) لم يعد مقروءاً من `anon` ولا `authenticated`، بنفس نمط هجرة 0001 (تقييد أعمدة `profiles`).
+- `supabase/tests/security-hardening.sql`: تطبيق 0007 في المسارين (القائم والتثبيت النظيف) + تأكيدات امتيازات أعمدة جديدة.
+- `supabase/tests/rls-isolation.sql`: منح الاختبار على مستوى الأعمدة + تأكيدان وقت التشغيل (قراءة أعمدة النضارة تعمل، وقراءة `last_error` تفشل بـ`insufficient_privilege`).
+
+### التطبيق — أنماط Supabase وExpo الرسمية
+- `src/App.tsx`: ربط `AppState` بنمط supabase-js الرسمي لـReact Native — إيقاف `autoRefreshToken` عند الانتقال للخلفية واستئنافه عند العودة (يمنع محاولات تجديد التوكن في حالة التعليق)، وإخفاء شاشة البداية برمجياً (`preventAutoHideAsync` + `hideAsync` بعد `getSession`) حتى لا تومض واجهة «غير مسجل» أثناء استعادة الجلسة.
+- `src/screens/AccountScreen.tsx`: `autoComplete` و`textContentType` لحقول الاسم والبريد وكلمة المرور (`new-password` في التسجيل و`current-password` في الدخول) — تكامل مديري كلمات المرور.
+- `src/screens/DealsScreen.tsx`: البحث بـ`returnKeyType="search"` و`autoCorrect={false}` و`autoCapitalize="none"` و`clearButtonMode="while-editing"`.
+- `src/config/env.ts`: التحقق من صيغة رابط Supabase (HTTPS بنطاق) قبل اعتبار الإعداد مكتملاً — قيمة مشوهة تُخفض التطبيق إلى إشعار «أضف إعدادات Supabase» بدلاً من إنشاء عميل معطوب.
+
 ## V8 — 24 ديسمبر 2026 (فرع `fix/v8-comprehensive-2026-12-24`)
 
 حزمة الإصلاح والتطوير الكاملة بناءً على تقرير المراجعة الشامل (27 ملاحظة مراجعة + 12 ملاحظة مستقلة). كل بند موثق بالملف والسطر في تقرير المراجعة المصاحب.

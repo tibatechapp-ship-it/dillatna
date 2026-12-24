@@ -3,6 +3,7 @@
 **الفرع المرجعي:** `feat/expo-foundation-2026-12-23` (tibatechapp-ship-it/dillatna)
 **نوع التغيير:** refactor هيكلي + حزمة إصلاحات المراجعة الشاملة (V5).
 **تحديث V8 (24-12-2026):** دمج فرعَي صلاحيات أعمدة `profiles` ومعالجة أخطاء وقت التشغيل، وتحديث ملفي CI إلى نسخة V6/V7 مع `package-lock.json`، وتبديل `SafeAreaView` إلى `react-native-safe-area-context`، وإضافة `ErrorBoundary` وأصول التطبيق (أيقونة وشاشة بداية). التفاصيل في `CHANGELOG.md`.
+**تحديث V9 (24-12-2026):** هجرة `0007` لتقييد قراءة أعمدة `place_refresh` (إخفاء `last_error` عن أدوار العملاء)، وربط `AppState` بتدفق تجديد التوكن وفق نمط supabase-js الرسمي، وحقول `autoComplete` للنماذج، وتحقق صيغة رابط Supabase في `env.ts`.
 **متطلب مسبق:** تفترض هذه الحزمة وجود ملفات `src/` التسعة عشر الناتجة عن فرع `feat/modular-app-structure-2026-12-23` (بما فيها `src/types.ts` و`src/config/env.ts` و`src/lib/supabase.ts`)؛ تطبيقها على فرع يفتقد تلك الملفات سيفشل في التصريف.
 
 ---
@@ -58,7 +59,7 @@
 ## 3) التحقق (قبل الدمج)
 
 - `npm run typecheck` و`npm run doctor` مُهيّآن للعمل عبر job باسم `checks` في `quality.yml` — لا يُعتمد النجاح إلا بعد ظهور CI أخضر فعلياً.
-- `supabase/tests/security-hardening.sql` مُهيّأ لتطبيق الهجرات `0001..0006` على المشروع القائم و`dillatna_fresh_install` قبل تشغيل `supabase/tests/rls-isolation.sql` ضمن `database-security.yml`.
+- `supabase/tests/security-hardening.sql` مُهيّأ لتطبيق الهجرات `0001..0007` على المشروع القائم و`dillatna_fresh_install` قبل تشغيل `supabase/tests/rls-isolation.sql` ضمن `database-security.yml`.
 - اختبر اتجاه RTL على جهاز لغته إنجليزية قبل إعادة التشغيل وبعدها.
 
 ---
@@ -94,9 +95,9 @@
 - [x] توليد `package-lock.json` ورفعه (تم في V8 — التثبيت في CI عبر `npm ci` مع `cache: "npm"`).
 - [x] تحديث ملفي CI إلى نسخة V6/V7 (`assembleRelease` + `job.services.postgres.id` + `permissions` + `concurrency`) (تم في V8).
 - [x] تبديل `SafeAreaView` إلى `react-native-safe-area-context` وإضافة `ErrorBoundary` (تم في V8).
-- [ ] التأكد من وجود ملفات `src/` الـ19 (من فرع `feat/modular-app-structure-2026-12-23`) قبل تطبيق الحزمة.
-- [ ] تشغيل `npm run typecheck` و`npm run doctor` محلياً.
-- [ ] التحقق من نجاح `quality.yml` و`database-security.yml` في CI أخضر فعلياً.
+- [x] التأكد من وجود ملفات `src/` الـ19 (من فرع `feat/modular-app-structure-2026-12-23`) قبل تطبيق الحزمة.
+- [x] تشغيل `npm run typecheck` و`npm run doctor` محلياً (V8/V9 — doctor 20/20).
+- [x] التحقق من نجاح `quality.yml` و`database-security.yml` في CI أخضر فعلياً (تشغيلات 24-12-2026 على PR #32).
 - [ ] تشغيل فحوص الخطوة 0 (المذكورة في رأس الهجرة 0004) على نسخة Staging قبل تطبيق الهجرة.
 - [ ] اختبار RTL على جهاز iOS فعلي (بند 1 أعلاه).
 - [ ] اختبار RTL على جهاز Android فعلي.

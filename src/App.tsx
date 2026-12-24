@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
+  AppState,
   I18nManager,
   RefreshControl,
   ScrollView,
@@ -9,6 +10,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import * as SplashScreen from "expo-splash-screen";
 import type { Session } from "@supabase/supabase-js";
 
 import { ErrorBoundary } from "./components/ErrorBoundary";
@@ -32,6 +34,18 @@ const NEEDS_RTL_RESTART = !I18nManager.isRTL;
 if (NEEDS_RTL_RESTART) {
   I18nManager.allowRTL(true);
   I18nManager.forceRTL(true);
+}
+
+// Keep the branded splash visible until the persisted session is resolved, so a
+// restoring session never flashes the logged-out UI (Expo template pattern).
+void SplashScreen.preventAutoHideAsync().catch(() => {});
+
+async function hideSplash() {
+  try {
+    await SplashScreen.hideAsync();
+  } catch {
+    // Already hidden (or not present on this platform) — nothing to do.
+  }
 }
 
 const DEAL_COLUMNS =
@@ -199,6 +213,47 @@ export default function App() {
       setRefreshing(false);
     }
   }, [loadPublicData, loadPrivateData, session]);
+
+  // Resolve the persisted session once before revealing the UI, then hide the splash.
+  // The ?? guard never lets this startup snapshot overwrite a fresher auth event.
+  useEffect(() => {
+    let cancelled = false;
+    const reveal = () => {
+      if (!cancelled) void hideSplash();
+    };
+    if (!supabase) {
+      reveal();
+      return () => {
+        cancelled = true;
+      };
+    }
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (cancelled) return;
+        setSession((current) => current ?? data.session);
+      })
+      .catch(() => {})
+      .finally(reveal);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Official supabase-js React Native pattern: pause token auto-refresh while the
+  // app is backgrounded (avoids refresh attempts in suspended state) and resume on return.
+  useEffect(() => {
+    const client = supabase;
+    if (!client) return;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        client.auth.startAutoRefresh();
+      } else {
+        client.auth.stopAutoRefresh();
+      }
+    });
+    return () => subscription.remove();
+  }, []);
 
   useEffect(() => {
     if (!supabase) return;

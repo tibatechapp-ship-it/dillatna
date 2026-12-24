@@ -30,9 +30,9 @@ export function AccountScreen({ session, authMode, setAuthMode, displayName, set
         <Pressable style={styles.outlineButton} onPress={() => void signOut()}><Text style={styles.outlineButtonText}>تسجيل الخروج</Text></Pressable>
       </View> : <View style={styles.accountCard}>
         <Text style={styles.formTitle}>{authMode === "login" ? "مرحباً بعودتك" : "أنشئ حسابك في دِلّتنا"}</Text>
-        {authMode === "signup" && <TextInput value={displayName} onChangeText={setDisplayName} placeholder="الاسم" placeholderTextColor={C.muted} style={styles.search} />}
-        <TextInput value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="البريد الإلكتروني" placeholderTextColor={C.muted} style={styles.search} />
-        <TextInput value={password} onChangeText={setPassword} secureTextEntry placeholder={authMode === "signup" ? "كلمة المرور (8 أحرف على الأقل)" : "كلمة المرور"} placeholderTextColor={C.muted} style={styles.search} />
+        {authMode === "signup" && <TextInput value={displayName} onChangeText={setDisplayName} autoComplete="name" textContentType="name" placeholder="الاسم" placeholderTextColor={C.muted} style={styles.search} />}
+        <TextInput value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" textContentType="emailAddress" keyboardType="email-address" placeholder="البريد الإلكتروني" placeholderTextColor={C.muted} style={styles.search} />
+        <TextInput value={password} onChangeText={setPassword} secureTextEntry autoComplete={authMode === "signup" ? "new-password" : "current-password"} textContentType={authMode === "signup" ? "newPassword" : "password"} placeholder={authMode === "signup" ? "كلمة المرور (8 أحرف على الأقل)" : "كلمة المرور"} placeholderTextColor={C.muted} style={styles.search} />
         <Pressable style={styles.primaryButton} disabled={authBusy || !supabase} onPress={() => void submitAuth()}>{authBusy ? <ActivityIndicator color={C.white} /> : <Text style={styles.primaryButtonText}>{authMode === "login" ? "تسجيل الدخول" : "إنشاء الحساب"}</Text>}</Pressable>
         <Pressable onPress={() => setAuthMode(authMode === "login" ? "signup" : "login")}><Text style={styles.switchText}>{authMode === "login" ? "ليس لديك حساب؟ أنشئ حساباً" : "لديك حساب؟ سجّل الدخول"}</Text></Pressable>
         <Text style={styles.formNote}>يتطلب التسجيل إعداد مزود البريد الإلكتروني في Supabase.</Text>
