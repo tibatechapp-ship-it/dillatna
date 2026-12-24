@@ -237,6 +237,7 @@ $auth_uid$;
 \ir ../migrations/20261223120019_index_foreign_keys.sql
 \ir ../migrations/20261223120032_tighten_rls_and_constraints.sql
 \ir ../migrations/20261223120113_least_privilege_api_grants.sql
+\ir ../migrations/20261224120001_restrict_profile_column_updates.sql
 
 do $assert$
 begin
