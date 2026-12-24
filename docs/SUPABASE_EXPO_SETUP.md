@@ -13,6 +13,16 @@ The publishable key is intentionally bundled into the mobile application. It is 
 
 Never set a Supabase secret key, legacy service_role key, database password, or personal access token as an `EXPO_PUBLIC_*` variable.
 
+## Link the Expo application to an EAS project
+
+The current `app.json` does not yet contain `expo.extra.eas.projectId`. Do not invent this value. From an authenticated Expo account, run:
+
+```sh
+eas init
+```
+
+Use the intended Expo project, then commit the generated `extra.eas.projectId` value to `app.json`. Verify the owner and project slug in the Expo dashboard before creating cloud environments or starting EAS builds.
+
 ## EAS profiles
 
 - `development`: internal development-client APK; uses EAS environment `development`.
