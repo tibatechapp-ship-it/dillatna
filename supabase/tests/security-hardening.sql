@@ -58,6 +58,7 @@ execute function public.rls_auto_enable();
 \ir ../migrations/20261223120032_tighten_rls_and_constraints.sql
 \ir ../migrations/20261223120113_least_privilege_api_grants.sql
 \ir ../migrations/20261224120001_restrict_profile_column_updates.sql
+\ir ../migrations/20261224120002_limit_place_refresh_columns.sql
 
 -- Verify client roles no longer have direct EXECUTE, including inherited PUBLIC.
 do $$
@@ -209,6 +210,18 @@ begin
     raise exception 'protected profile columns are updateable';
   end if;
   if has_table_privilege('authenticated','public.deals','INSERT') or has_table_privilege('authenticated','public.deals','TRUNCATE') or has_table_privilege('authenticated','public.deals','TRIGGER') then raise exception 'authenticated has unexpected deals privileges'; end if;
+  if has_table_privilege('anon','public.place_refresh','SELECT')
+     or has_table_privilege('authenticated','public.place_refresh','SELECT') then
+    raise exception 'place_refresh still has table-level SELECT for client roles';
+  end if;
+  if not has_column_privilege('anon','public.place_refresh','deal_count','SELECT')
+     or not has_column_privilege('authenticated','public.place_refresh','last_ok_at','SELECT') then
+    raise exception 'place_refresh freshness columns are not readable by client roles';
+  end if;
+  if has_column_privilege('anon','public.place_refresh','last_error','SELECT')
+     or has_column_privilege('authenticated','public.place_refresh','last_error','SELECT') then
+    raise exception 'place_refresh.last_error is readable by client roles';
+  end if;
 end;
 $assert$;
 select 'existing-database security migration tests passed';
@@ -238,6 +251,7 @@ $auth_uid$;
 \ir ../migrations/20261223120032_tighten_rls_and_constraints.sql
 \ir ../migrations/20261223120113_least_privilege_api_grants.sql
 \ir ../migrations/20261224120001_restrict_profile_column_updates.sql
+\ir ../migrations/20261224120002_limit_place_refresh_columns.sql
 
 do $assert$
 begin
@@ -265,6 +279,10 @@ begin
     where oid = 'public.set_updated_at()'::regprocedure
   ) then
     raise exception 'fresh set_updated_at search_path is not pinned';
+  end if;
+  if has_table_privilege('anon','public.place_refresh','SELECT')
+     or has_column_privilege('anon','public.place_refresh','last_error','SELECT') then
+    raise exception 'fresh install exposes place_refresh.last_error or table-level SELECT to anon';
   end if;
 end;
 $assert$;

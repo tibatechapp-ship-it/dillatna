@@ -6,8 +6,11 @@ grant usage on schema public, auth to anon, authenticated;
 grant execute on function auth.uid() to anon, authenticated;
 grant select on public.places, public.deals, public.profiles,
   public.user_places, public.favorites, public.followed_stores,
-  public.shopping_items, public.place_refresh
+  public.shopping_items
 to anon, authenticated;
+-- Mirror migration 0007: clients may read place_refresh freshness columns only.
+grant select (place_key, last_attempt_at, last_ok_at, deal_count)
+  on public.place_refresh to anon, authenticated;
 grant update (display_name, my_place_key) on public.profiles to authenticated;
 grant insert, update, delete on public.user_places,
   public.favorites, public.followed_stores, public.shopping_items
@@ -117,6 +120,19 @@ begin
   begin
     perform 1 from public.refresh_log;
     raise exception 'anon can read refresh_log';
+  exception when insufficient_privilege then
+    null;
+  end;
+  -- Allowed place_refresh freshness columns remain readable...
+  begin
+    perform 1 from public.place_refresh limit 1;
+  exception when insufficient_privilege then
+    raise exception 'anon lost access to allowed place_refresh columns';
+  end;
+  -- ...but the server-side last_error column must stay internal.
+  begin
+    perform (select last_error from public.place_refresh limit 1);
+    raise exception 'anon can read place_refresh.last_error';
   exception when insufficient_privilege then
     null;
   end;
