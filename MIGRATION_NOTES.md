@@ -2,6 +2,7 @@
 
 **الفرع المرجعي:** `feat/expo-foundation-2026-12-23` (tibatechapp-ship-it/dillatna)
 **نوع التغيير:** refactor هيكلي + حزمة إصلاحات المراجعة الشاملة (V5).
+**تحديث V8 (24-12-2026):** دمج فرعَي صلاحيات أعمدة `profiles` ومعالجة أخطاء وقت التشغيل، وتحديث ملفي CI إلى نسخة V6/V7 مع `package-lock.json`، وتبديل `SafeAreaView` إلى `react-native-safe-area-context`، وإضافة `ErrorBoundary` وأصول التطبيق (أيقونة وشاشة بداية). التفاصيل في `CHANGELOG.md`.
 **متطلب مسبق:** تفترض هذه الحزمة وجود ملفات `src/` التسعة عشر الناتجة عن فرع `feat/modular-app-structure-2026-12-23` (بما فيها `src/types.ts` و`src/config/env.ts` و`src/lib/supabase.ts`)؛ تطبيقها على فرع يفتقد تلك الملفات سيفشل في التصريف.
 
 ---
@@ -44,19 +45,20 @@
 2. **ورقة أنماط واحدة موحّدة** في `src/theme/styles.ts` تحافظ على محاذاة React Native المنطقية (`textAlign: "left"` ينقلب تلقائياً لليمين عند تفعيل RTL).
 3. **التنقل حالة (state-based) كما هو:** لا يوجد `react-navigation` في `package.json`.
 4. **ملفات الأمان المساعدة:** `src/utils/security.ts` يضيف التحقق من روابط HTTPS وترجمة أخطاء Auth إلى العربية دون أي تبعيات جديدة.
-5. **CI (`.github/workflows/quality.yml`):**
+5. **CI (`.github/workflows/quality.yml`) — محدّث في V8:**
    - يعمل على كل `push` و`pull_request` نحو `main` و`workflow_dispatch` مع `permissions: contents: read` و`concurrency`.
    - **Node 22.13** (متوافق مع شرط README 22.13+).
-   - تم إزالة `cache: "npm"` مؤقتاً لأن `setup-node` يفشل عند غياب `package-lock.json`؛ يُعاد تفعيلها فور رفع `package-lock.json`.
+   - `package-lock.json` مرفوع الآن، فصار `cache: "npm"` مفعّلاً والتثبيت عبر `npm ci`.
+   - `npm audit --omit=dev --audit-level=high` تحذير غير معطِّل (`continue-on-error: true`).
    - يستخدم `CI=1 npx expo prebuild --platform android --no-install` بدلاً من `--non-interactive`.
-   - وظيفة بناء APK مفصولة في job مستقل (`android-apk`) لا يعمل على كل push في الفروع الجانبية.
+   - بناء APK في job مستقل (`android-apk`) مشروط بـ`main`/`pull_request`/`workflow_dispatch`، يستخدم `assembleRelease` الذي يضمّن `assets/index.android.bundle` مع فحص وجود الحزمة قبل الرفع (اسم الأثر `dillatna-android-preview-apk`).
 
 ---
 
 ## 3) التحقق (قبل الدمج)
 
 - `npm run typecheck` و`npm run doctor` مُهيّآن للعمل عبر job باسم `checks` في `quality.yml` — لا يُعتمد النجاح إلا بعد ظهور CI أخضر فعلياً.
-- `supabase/tests/security-hardening.sql` مُهيّأ لتطبيق الهجرات `0001..0004` على المشروع القائم و`dillatna_fresh_install` قبل تشغيل `supabase/tests/rls-isolation.sql` ضمن `database-security.yml`.
+- `supabase/tests/security-hardening.sql` مُهيّأ لتطبيق الهجرات `0001..0006` على المشروع القائم و`dillatna_fresh_install` قبل تشغيل `supabase/tests/rls-isolation.sql` ضمن `database-security.yml`.
 - اختبر اتجاه RTL على جهاز لغته إنجليزية قبل إعادة التشغيل وبعدها.
 
 ---
@@ -88,8 +90,10 @@
 
 ## 6) قائمة تحقق ما قبل الدمج
 
-- [ ] تطبيق الملفات الـ13 في مساراتها على فرع `fix/comprehensive-review-remediation`.
-- [ ] توليد `package-lock.json` في نفس الـ PR (`npm install` ثم commit).
+- [x] تطبيق الملفات الـ13 في مساراتها — أُنجز عبر دمج V5 في main (PR #2) ثم فرعَي 24-12-2026 وحزمة V8.
+- [x] توليد `package-lock.json` ورفعه (تم في V8 — التثبيت في CI عبر `npm ci` مع `cache: "npm"`).
+- [x] تحديث ملفي CI إلى نسخة V6/V7 (`assembleRelease` + `job.services.postgres.id` + `permissions` + `concurrency`) (تم في V8).
+- [x] تبديل `SafeAreaView` إلى `react-native-safe-area-context` وإضافة `ErrorBoundary` (تم في V8).
 - [ ] التأكد من وجود ملفات `src/` الـ19 (من فرع `feat/modular-app-structure-2026-12-23`) قبل تطبيق الحزمة.
 - [ ] تشغيل `npm run typecheck` و`npm run doctor` محلياً.
 - [ ] التحقق من نجاح `quality.yml` و`database-security.yml` في CI أخضر فعلياً.
