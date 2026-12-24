@@ -59,6 +59,8 @@ execute function public.rls_auto_enable();
 \ir ../migrations/20261223120113_least_privilege_api_grants.sql
 \ir ../migrations/20261224120001_restrict_profile_column_updates.sql
 \ir ../migrations/20261224120002_limit_place_refresh_columns.sql
+\ir ../migrations/20261224123000_grant_user_places_select_for_public_place_rls.sql
+\ir ../migrations/20261224130000_seed_preset_places_and_preview_deals.sql
 
 -- Verify client roles no longer have direct EXECUTE, including inherited PUBLIC.
 do $$
@@ -222,6 +224,12 @@ begin
      or has_column_privilege('authenticated','public.place_refresh','last_error','SELECT') then
     raise exception 'place_refresh.last_error is readable by client roles';
   end if;
+  -- Migration 0008: policy subqueries on user_places require SELECT for both client
+  -- roles or every places/deals read fails with permission denied.
+  if not has_table_privilege('anon','public.user_places','SELECT')
+     or not has_table_privilege('authenticated','public.user_places','SELECT') then
+    raise exception 'user_places SELECT missing for public RLS policy subqueries';
+  end if;
 end;
 $assert$;
 select 'existing-database security migration tests passed';
@@ -252,6 +260,8 @@ $auth_uid$;
 \ir ../migrations/20261223120113_least_privilege_api_grants.sql
 \ir ../migrations/20261224120001_restrict_profile_column_updates.sql
 \ir ../migrations/20261224120002_limit_place_refresh_columns.sql
+\ir ../migrations/20261224123000_grant_user_places_select_for_public_place_rls.sql
+\ir ../migrations/20261224130000_seed_preset_places_and_preview_deals.sql
 
 do $assert$
 begin
@@ -283,6 +293,9 @@ begin
   if has_table_privilege('anon','public.place_refresh','SELECT')
      or has_column_privilege('anon','public.place_refresh','last_error','SELECT') then
     raise exception 'fresh install exposes place_refresh.last_error or table-level SELECT to anon';
+  end if;
+  if not has_table_privilege('anon','public.user_places','SELECT') then
+    raise exception 'fresh install missing user_places SELECT required by place policies';
   end if;
 end;
 $assert$;

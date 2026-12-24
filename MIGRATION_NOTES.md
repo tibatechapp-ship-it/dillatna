@@ -59,7 +59,7 @@
 ## 3) التحقق (قبل الدمج)
 
 - `npm run typecheck` و`npm run doctor` مُهيّآن للعمل عبر job باسم `checks` في `quality.yml` — لا يُعتمد النجاح إلا بعد ظهور CI أخضر فعلياً.
-- `supabase/tests/security-hardening.sql` مُهيّأ لتطبيق الهجرات `0001..0007` على المشروع القائم و`dillatna_fresh_install` قبل تشغيل `supabase/tests/rls-isolation.sql` ضمن `database-security.yml`.
+- `supabase/tests/security-hardening.sql` مُهيّأ لتطبيق الهجرات `0001..0009` على المشروع القائم و`dillatna_fresh_install` قبل تشغيل `supabase/tests/rls-isolation.sql` ضمن `database-security.yml` — ومنذ V10 لا يمنح الاختبار `user_places` للتجهيز بل يعتمد هجرة 0008 (حارس انحدار حقيقي لصلاحيات سياسات RLS).
 - اختبر اتجاه RTL على جهاز لغته إنجليزية قبل إعادة التشغيل وبعدها.
 
 ---

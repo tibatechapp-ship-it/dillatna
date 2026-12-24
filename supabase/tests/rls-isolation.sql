@@ -5,9 +5,11 @@
 grant usage on schema public, auth to anon, authenticated;
 grant execute on function auth.uid() to anon, authenticated;
 grant select on public.places, public.deals, public.profiles,
-  public.user_places, public.favorites, public.followed_stores,
-  public.shopping_items
+  public.favorites, public.followed_stores, public.shopping_items
 to anon, authenticated;
+-- NOTE: user_places is deliberately NOT granted here. Migration 0008 provides the
+-- SELECT required by the places/deals policy subqueries; keeping it out of this
+-- fixture turns the grant into a real regression guard for that migration.
 -- Mirror migration 0007: clients may read place_refresh freshness columns only.
 grant select (place_key, last_attempt_at, last_ok_at, deal_count)
   on public.place_refresh to anon, authenticated;
@@ -96,6 +98,14 @@ set role anon;
 select set_config('request.jwt.claim.sub','',false);
 do $$
 begin
+  -- Migration 0008 + RLS: the app's cities query (preset places) must work for anon.
+  if not exists(select 1 from public.places where place_key='rls-test-place') then
+    raise exception 'anon cannot read preset place - cities load would fail';
+  end if;
+  -- ...while user_places rows stay invisible (no anon SELECT policy => default deny).
+  if exists(select 1 from public.user_places) then
+    raise exception 'anon can read user_places rows';
+  end if;
   if not exists(select 1 from public.deals where deal_key='rls-test-deal') then
     raise exception 'anon cannot read visible preset deal';
   end if;

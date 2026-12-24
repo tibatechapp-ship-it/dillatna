@@ -1,0 +1,37 @@
+-- ============================================================
+-- قالب إدخال العروض الحقيقية — دِلّتنا
+-- ============================================================
+-- الاستخدام: انسخ هذا الملف، استبدل كل قيمة بين <...> ببيانات حقيقية،
+-- ثم نفّذه في Supabase SQL Editor (أو عبر عميل service-role من الخادم فقط).
+--
+-- قواعد يجب الالتزام بها (تفشل العبارة بدونها):
+--   1. place_key يجب أن يوجد في جدول places (المدن المبذرة في هجرة 0009:
+--      riyadh / jeddah / makkah / madinah / dammam / khobar / dhahran / al-ahsa).
+--   2. category أحد: groceries | electronics | home | fashion | other.
+--   3. source_url يجب أن يبدأ https:// ويحوي نطاقاً بنقطة (قيود deals_source_url_https).
+--   4. deal_key فريد لكل عرض — استخدم نمط "<المتجر>-<المدينة>-<التاريخ>".
+--   5. source_kind أحد: official | aggregator | other.
+--   6. طول النصوص: title لا يقل عن 1 حرف؛ لا تضع نصاً فارغاً بعد trim في الحقول الملزمة.
+--
+-- بعد الإدخال الحقيقي: احذف صفوف المعاينة التجريبية (هجرة 0009) بأمان:
+--   delete from public.deals where deal_key like 'preview-%';
+-- (أو أخفِ عرضاً مؤقتاً: update public.deals set hidden = true where deal_key = '...';
+
+-- insert into public.deals
+--   (deal_key, store, store_alt, title, region, place_key, country, city, category,
+--    summary, start_date, end_date, highlights, source_url, source_name, source_kind)
+-- values
+--   ('<DEAL_KEY>',
+--    '<اسم المتجر بالعربية>',
+--    '<الاسم بالإنجليزية أو فارغ>',
+--    '<عنوان العرض>',
+--    '<المنطقة: الوسط/الشرقية/الغرب/الشمال/الجنوب>',
+--    '<PLACE_KEY>', 'SA', '<المدينة>',
+--    '<CATEGORY>',
+--    '<وصف مختصر للعرض>',
+--    '<YYYY-MM-DD أو null>', '<YYYY-MM-DD أو null>',
+--    '["<ميزة 1>", "<ميزة 2>"]'::jsonb,
+--    'https://<REAL_DOMAIN>/<path>',
+--    '<اسم المصدر: الموقع الرسمي للنشرة أو المجمع>',
+--    '<SOURCE_KIND>')
+-- on conflict (deal_key) do nothing;
