@@ -63,12 +63,14 @@ jobs:
         env:
           CI: "1"
         run: npx expo prebuild --platform android --no-install
-      - name: Verify public Supabase configuration is available
+      - name: Build standalone preview APK (embeds JS bundle)
         run: |
+          set -a
+          . ./.env
+          set +a
           test -n "$EXPO_PUBLIC_SUPABASE_URL"
           test -n "$EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
-      - name: Build standalone preview APK (embeds JS bundle)
-        run: cd android && ./gradlew assembleRelease
+          cd android && ./gradlew assembleRelease
       - name: Verify JS bundle is embedded in APK
         run: |
           APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
