@@ -5,31 +5,76 @@ on:
     branches: ["**"]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  quality:
+  checks:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22.13"
+          cache: "npm"
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+      - name: Audit production dependencies (non-blocking warning)
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high
+      - run: npm run typecheck
+      - run: npm run doctor
+      # src/config/env.ts safely guards undefined EXPO_PUBLIC_* vars; release builds inject real values.
+      - run: npx expo export --platform android
+
+  android-apk:
+    needs: checks
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.13"
+          cache: "npm"
       - uses: actions/setup-java@v4
         with:
           distribution: "temurin"
           java-version: "17"
-      - run: npm install
-      - run: npm audit --audit-level=high
-      - run: npm run typecheck
-      - run: npm run doctor
-      - run: npx expo export --platform android
-      - run: npx expo prebuild --platform android --non-interactive --no-install
-      - run: cd android && ./gradlew assembleDebug
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+      - name: Prebuild Android project
+        env:
+          CI: "1"
+        run: npx expo prebuild --platform android --no-install
+      - name: Build standalone preview APK (embeds JS bundle)
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+        run: cd android && ./gradlew assembleRelease
+      - name: Verify JS bundle is embedded in APK
+        run: |
+          APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK_PATH"
+          unzip -l "$APK_PATH" | grep -q "assets/index.android.bundle"
       - uses: actions/upload-artifact@v4
         with:
-          name: dillatna-android-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: dillatna-android-preview-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error

@@ -6,6 +6,9 @@ on:
       - "**"
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   postgres-security:
     runs-on: ubuntu-latest
@@ -29,13 +32,13 @@ jobs:
 
       - name: Apply migrations and verify trigger security
         run: |
-          container_id="$(docker ps --filter "ancestor=postgres:17" --format '{{.ID}}' | head -n 1)"
+          container_id="${{ job.services.postgres.id }}"
           test -n "$container_id"
           docker cp supabase "$container_id:/tmp/dillatna-supabase"
           docker exec "$container_id" psql -U postgres -d postgres --set ON_ERROR_STOP=1 --file /tmp/dillatna-supabase/tests/security-hardening.sql
 
       - name: Verify two-user RLS isolation
         run: |
-          container_id="$(docker ps --filter "ancestor=postgres:17" --format '{{.ID}}' | head -n 1)"
+          container_id="${{ job.services.postgres.id }}"
           test -n "$container_id"
           docker exec "$container_id" psql -U postgres -d dillatna_fresh_install --set ON_ERROR_STOP=1 --file /tmp/dillatna-supabase/tests/rls-isolation.sql
