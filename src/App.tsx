@@ -3,14 +3,15 @@ import {
   Alert,
   I18nManager,
   RefreshControl,
-  SafeAreaView,
   ScrollView,
   StatusBar,
   Text,
   View,
 } from "react-native";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import type { Session } from "@supabase/supabase-js";
 
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Notice } from "./components/Notice";
 import { TabButton } from "./components/TabButton";
 import { tabTitles } from "./data/tabs";
@@ -46,6 +47,8 @@ export default function App() {
   const [items, setItems] = useState<ShoppingItem[]>([]);
   const [session, setSession] = useState<Session | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  // Bumped on pull-to-refresh so the older-favorites effect re-fetches too.
+  const [refreshTick, setRefreshTick] = useState(0);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category>("all");
   const [selectedPlace, setSelectedPlace] = useState("all");
@@ -63,7 +66,9 @@ export default function App() {
   const publicReqIdRef = useRef(0);
   const privateReqIdRef = useRef(0);
   const extraFavReqIdRef = useRef(0);
-  const pendingFavoriteKeysRef = useRef<Set<string>>(new Set());
+  // Map<dealKey, lockToken>: the token check keeps an in-flight rollback from clobbering
+  // favorites state that already belongs to a newer session (e.g. sign-out then sign-in).
+  const pendingFavoriteKeysRef = useRef<Map<string, symbol>>(new Map());
 
   const loadPublicData = useCallback(async () => {
     if (!supabase) return;
@@ -103,7 +108,11 @@ export default function App() {
     const nextErrors: string[] = [];
     try {
       const [favoriteResult, listResult] = await Promise.all([
-        supabase.from("favorites").select("deal_key").eq("user_id", userId),
+        supabase
+          .from("favorites")
+          .select("deal_key")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false }),
         supabase
           .from("shopping_items")
           .select("id,item,qty,store")
@@ -176,10 +185,11 @@ export default function App() {
           }
         },
       );
-  }, [missingFavoriteKeysKey, session]);
+  }, [missingFavoriteKeysKey, session, refreshTick]);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
+    setRefreshTick((tick) => tick + 1);
     try {
       await loadPublicData();
       if (session?.user.id) await loadPrivateData(session.user.id);
@@ -260,7 +270,8 @@ export default function App() {
     }
     // Guard against rapid double-taps on the same dealKey causing conflicting insert/delete calls.
     if (pendingFavoriteKeysRef.current.has(dealKey)) return;
-    pendingFavoriteKeysRef.current.add(dealKey);
+    const lockToken = Symbol(dealKey);
+    pendingFavoriteKeysRef.current.set(dealKey, lockToken);
     const exists = favoriteSet.has(dealKey);
     setFavorites((current) =>
       exists ? current.filter((key) => key !== dealKey) : [dealKey, ...current],
@@ -270,18 +281,24 @@ export default function App() {
         ? await supabase.from("favorites").delete().eq("user_id", session.user.id).eq("deal_key", dealKey)
         : await supabase.from("favorites").insert({ user_id: session.user.id, deal_key: dealKey });
       if (result.error) {
+        if (pendingFavoriteKeysRef.current.get(dealKey) === lockToken) {
+          setFavorites((current) =>
+            exists ? [dealKey, ...current] : current.filter((key) => key !== dealKey),
+          );
+          Alert.alert("لم يتم حفظ التغيير", "تحقق من الاتصال ثم حاول مرة أخرى.");
+        }
+      }
+    } catch {
+      if (pendingFavoriteKeysRef.current.get(dealKey) === lockToken) {
         setFavorites((current) =>
           exists ? [dealKey, ...current] : current.filter((key) => key !== dealKey),
         );
-        Alert.alert("لم يتم حفظ التغيير", "تحقق من الاتصال ثم حاول مرة أخرى.");
+        Alert.alert("لم يتم حفظ التغيير", "حدث خطأ غير متوقع. تحقق من الاتصال وحاول مرة أخرى.");
       }
-    } catch {
-      setFavorites((current) =>
-        exists ? [dealKey, ...current] : current.filter((key) => key !== dealKey),
-      );
-      Alert.alert("لم يتم حفظ التغيير", "حدث خطأ غير متوقع. تحقق من الاتصال وحاول مرة أخرى.");
     } finally {
-      pendingFavoriteKeysRef.current.delete(dealKey);
+      if (pendingFavoriteKeysRef.current.get(dealKey) === lockToken) {
+        pendingFavoriteKeysRef.current.delete(dealKey);
+      }
     }
   }
 
@@ -387,8 +404,10 @@ export default function App() {
   const title = tabTitles[tab];
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <StatusBar barStyle="dark-content" />
+    <ErrorBoundary>
+      <SafeAreaProvider>
+        <SafeAreaView style={styles.safe}>
+          <StatusBar barStyle="dark-content" />
       <View style={styles.topbar}>
         <View>
           <Text style={styles.brand}>دِلّتنا</Text>
@@ -486,6 +505,8 @@ export default function App() {
         <TabButton icon="☷" label="التسوق" active={tab === "list"} onPress={() => setTab("list")} />
         <TabButton icon="○" label="حسابي" active={tab === "account"} onPress={() => setTab("account")} />
       </View>
-    </SafeAreaView>
+        </SafeAreaView>
+      </SafeAreaProvider>
+    </ErrorBoundary>
   );
 }
