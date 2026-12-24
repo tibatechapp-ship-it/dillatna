@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
+  AppState,
   I18nManager,
   RefreshControl,
-  SafeAreaView,
   ScrollView,
   StatusBar,
   Text,
   View,
 } from "react-native";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import * as SplashScreen from "expo-splash-screen";
 import type { Session } from "@supabase/supabase-js";
 
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Notice } from "./components/Notice";
 import { TabButton } from "./components/TabButton";
 import { tabTitles } from "./data/tabs";
@@ -33,6 +36,18 @@ if (NEEDS_RTL_RESTART) {
   I18nManager.forceRTL(true);
 }
 
+// Keep the branded splash visible until the persisted session is resolved, so a
+// restoring session never flashes the logged-out UI (Expo template pattern).
+void SplashScreen.preventAutoHideAsync().catch(() => {});
+
+async function hideSplash() {
+  try {
+    await SplashScreen.hideAsync();
+  } catch {
+    // Already hidden (or not present on this platform) — nothing to do.
+  }
+}
+
 const DEAL_COLUMNS =
   "deal_key,place_key,store,title,category,summary,city,country,end_date,source_url,source_name";
 
@@ -46,6 +61,8 @@ export default function App() {
   const [items, setItems] = useState<ShoppingItem[]>([]);
   const [session, setSession] = useState<Session | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  // Bumped on pull-to-refresh so the older-favorites effect re-fetches too.
+  const [refreshTick, setRefreshTick] = useState(0);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category>("all");
   const [selectedPlace, setSelectedPlace] = useState("all");
@@ -63,58 +80,76 @@ export default function App() {
   const publicReqIdRef = useRef(0);
   const privateReqIdRef = useRef(0);
   const extraFavReqIdRef = useRef(0);
-  const pendingFavoriteKeysRef = useRef<Set<string>>(new Set());
+  // Map<dealKey, lockToken>: the token check keeps an in-flight rollback from clobbering
+  // favorites state that already belongs to a newer session (e.g. sign-out then sign-in).
+  const pendingFavoriteKeysRef = useRef<Map<string, symbol>>(new Map());
 
   const loadPublicData = useCallback(async () => {
     if (!supabase) return;
     const reqId = ++publicReqIdRef.current;
     const nextErrors: string[] = [];
-    const [dealsResult, placesResult] = await Promise.all([
-      supabase.from("deals")
-        .select(DEAL_COLUMNS)
-        .eq("hidden", false)
-        .order("fetched_at", { ascending: false })
-        .limit(100),
-      supabase.from("places")
-        .select("place_key,country,city,label,is_preset")
-        .order("sort_order", { ascending: true }),
-    ]);
-    if (reqId !== publicReqIdRef.current) return;
-    if (dealsResult.error) nextErrors.push("تعذّر تحميل العروض. حاول التحديث لاحقاً.");
-    else setDeals((dealsResult.data ?? []) as Deal[]);
-    if (placesResult.error) {
-      nextErrors.push("تعذّر تحميل المدن المتاحة.");
-    } else {
-      setPlaces((placesResult.data ?? []) as Place[]);
-      setPlacesLoaded(true);
+    try {
+      const [dealsResult, placesResult] = await Promise.all([
+        supabase.from("deals")
+          .select(DEAL_COLUMNS)
+          .eq("hidden", false)
+          .order("fetched_at", { ascending: false })
+          .limit(100),
+        supabase.from("places")
+          .select("place_key,country,city,label,is_preset")
+          .order("sort_order", { ascending: true }),
+      ]);
+      if (reqId !== publicReqIdRef.current) return;
+      if (dealsResult.error) nextErrors.push("تعذّر تحميل العروض. حاول التحديث لاحقاً.");
+      else setDeals((dealsResult.data ?? []) as Deal[]);
+      if (placesResult.error) {
+        nextErrors.push("تعذّر تحميل المدن المتاحة.");
+      } else {
+        setPlaces((placesResult.data ?? []) as Place[]);
+        setPlacesLoaded(true);
+      }
+      setPublicErrors(nextErrors);
+    } catch {
+      if (reqId === publicReqIdRef.current) {
+        setPublicErrors(["تعذّر تحميل بيانات التطبيق بسبب مشكلة اتصال غير متوقعة. حاول مجدداً."]);
+      }
     }
-    setPublicErrors(nextErrors);
   }, []);
 
   const loadPrivateData = useCallback(async (userId: string) => {
     if (!supabase) return;
     const reqId = ++privateReqIdRef.current;
     const nextErrors: string[] = [];
-    const [favoriteResult, listResult] = await Promise.all([
-      supabase.from("favorites").select("deal_key").eq("user_id", userId),
-      supabase
-        .from("shopping_items")
-        .select("id,item,qty,store")
-        .eq("user_id", userId)
-        .order("created_at", { ascending: false }),
-    ]);
-    if (reqId !== privateReqIdRef.current) return;
-    if (favoriteResult.error) {
-      nextErrors.push("تعذّر تحميل المفضلة حالياً.");
-    } else {
-      setFavorites((favoriteResult.data ?? []).map((row) => row.deal_key));
+    try {
+      const [favoriteResult, listResult] = await Promise.all([
+        supabase
+          .from("favorites")
+          .select("deal_key")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false }),
+        supabase
+          .from("shopping_items")
+          .select("id,item,qty,store")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false }),
+      ]);
+      if (reqId !== privateReqIdRef.current) return;
+      if (favoriteResult.error) {
+        nextErrors.push("تعذّر تحميل المفضلة حالياً.");
+      } else {
+        setFavorites((favoriteResult.data ?? []).map((row) => row.deal_key));
+      }
+      if (listResult.error) {
+        nextErrors.push("تعذّر تحميل قائمة التسوق حالياً.");
+      } else {
+        setItems((listResult.data ?? []) as ShoppingItem[]);
+      }
+      setPrivateErrors(nextErrors);
+    } catch {
+      if (reqId === privateReqIdRef.current) {
+        setPrivateErrors(["تعذّر تحميل بيانات حسابك بسبب مشكلة اتصال غير متوقعة. حاول مجدداً."]);
+      }
     }
-    if (listResult.error) {
-      nextErrors.push("تعذّر تحميل قائمة التسوق حالياً.");
-    } else {
-      setItems((listResult.data ?? []) as ShoppingItem[]);
-    }
-    setPrivateErrors(nextErrors);
   }, []);
 
   const favoriteSet = useMemo(() => new Set(favorites), [favorites]);
@@ -148,23 +183,77 @@ export default function App() {
       .select(DEAL_COLUMNS)
       .eq("hidden", false)
       .in("deal_key", keysToFetch)
-      .then(({ data, error }) => {
-        if (reqId !== extraFavReqIdRef.current) return;
-        if (error) {
-          setExtraFavError("تعذّر تحميل بعض العروض القديمة المحفوظة في المفضلة.");
-          return;
-        }
-        setExtraFavError("");
-        setExtraFavoriteDeals((data ?? []) as Deal[]);
-      });
-  }, [missingFavoriteKeysKey, session]);
+      .then(
+        ({ data, error }) => {
+          if (reqId !== extraFavReqIdRef.current) return;
+          if (error) {
+            setExtraFavError("تعذّر تحميل بعض العروض القديمة المحفوظة في المفضلة.");
+            return;
+          }
+          setExtraFavError("");
+          setExtraFavoriteDeals((data ?? []) as Deal[]);
+        },
+        () => {
+          if (reqId === extraFavReqIdRef.current) {
+            setExtraFavError("تعذّر تحميل بعض العروض القديمة المحفوظة بسبب مشكلة اتصال غير متوقعة.");
+          }
+        },
+      );
+  }, [missingFavoriteKeysKey, session, refreshTick]);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
-    await loadPublicData();
-    if (session?.user.id) await loadPrivateData(session.user.id);
-    setRefreshing(false);
+    setRefreshTick((tick) => tick + 1);
+    try {
+      await loadPublicData();
+      if (session?.user.id) await loadPrivateData(session.user.id);
+    } catch {
+      Alert.alert("تعذّر التحديث", "تحقق من اتصالك بالإنترنت وحاول مرة أخرى.");
+    } finally {
+      setRefreshing(false);
+    }
   }, [loadPublicData, loadPrivateData, session]);
+
+  // Resolve the persisted session once before revealing the UI, then hide the splash.
+  // The ?? guard never lets this startup snapshot overwrite a fresher auth event.
+  useEffect(() => {
+    let cancelled = false;
+    const reveal = () => {
+      if (!cancelled) void hideSplash();
+    };
+    if (!supabase) {
+      reveal();
+      return () => {
+        cancelled = true;
+      };
+    }
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (cancelled) return;
+        setSession((current) => current ?? data.session);
+      })
+      .catch(() => {})
+      .finally(reveal);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Official supabase-js React Native pattern: pause token auto-refresh while the
+  // app is backgrounded (avoids refresh attempts in suspended state) and resume on return.
+  useEffect(() => {
+    const client = supabase;
+    if (!client) return;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        client.auth.startAutoRefresh();
+      } else {
+        client.auth.stopAutoRefresh();
+      }
+    });
+    return () => subscription.remove();
+  }, []);
 
   useEffect(() => {
     if (!supabase) return;
@@ -236,7 +325,8 @@ export default function App() {
     }
     // Guard against rapid double-taps on the same dealKey causing conflicting insert/delete calls.
     if (pendingFavoriteKeysRef.current.has(dealKey)) return;
-    pendingFavoriteKeysRef.current.add(dealKey);
+    const lockToken = Symbol(dealKey);
+    pendingFavoriteKeysRef.current.set(dealKey, lockToken);
     const exists = favoriteSet.has(dealKey);
     setFavorites((current) =>
       exists ? current.filter((key) => key !== dealKey) : [dealKey, ...current],
@@ -246,13 +336,24 @@ export default function App() {
         ? await supabase.from("favorites").delete().eq("user_id", session.user.id).eq("deal_key", dealKey)
         : await supabase.from("favorites").insert({ user_id: session.user.id, deal_key: dealKey });
       if (result.error) {
+        if (pendingFavoriteKeysRef.current.get(dealKey) === lockToken) {
+          setFavorites((current) =>
+            exists ? [dealKey, ...current] : current.filter((key) => key !== dealKey),
+          );
+          Alert.alert("لم يتم حفظ التغيير", "تحقق من الاتصال ثم حاول مرة أخرى.");
+        }
+      }
+    } catch {
+      if (pendingFavoriteKeysRef.current.get(dealKey) === lockToken) {
         setFavorites((current) =>
           exists ? [dealKey, ...current] : current.filter((key) => key !== dealKey),
         );
-        Alert.alert("لم يتم حفظ التغيير", "تحقق من الاتصال ثم حاول مرة أخرى.");
+        Alert.alert("لم يتم حفظ التغيير", "حدث خطأ غير متوقع. تحقق من الاتصال وحاول مرة أخرى.");
       }
     } finally {
-      pendingFavoriteKeysRef.current.delete(dealKey);
+      if (pendingFavoriteKeysRef.current.get(dealKey) === lockToken) {
+        pendingFavoriteKeysRef.current.delete(dealKey);
+      }
     }
   }
 
@@ -263,27 +364,35 @@ export default function App() {
       Alert.alert("النص طويل جداً", "اختصر اسم المنتج إلى 200 حرف أو أقل.");
       return;
     }
-    const result = await supabase
-      .from("shopping_items")
-      .insert({ user_id: session.user.id, item: value, qty: 1, store: "" })
-      .select("id,item,qty,store")
-      .single();
-    if (result.error) Alert.alert("تعذرت الإضافة", "حاول مرة أخرى.");
-    else {
-      setItems((current) => [result.data as ShoppingItem, ...current]);
-      setNewItem("");
+    try {
+      const result = await supabase
+        .from("shopping_items")
+        .insert({ user_id: session.user.id, item: value, qty: 1, store: "" })
+        .select("id,item,qty,store")
+        .single();
+      if (result.error) Alert.alert("تعذرت الإضافة", "حاول مرة أخرى.");
+      else {
+        setItems((current) => [result.data as ShoppingItem, ...current]);
+        setNewItem("");
+      }
+    } catch {
+      Alert.alert("تعذرت الإضافة", "حدث خطأ غير متوقع. تحقق من الاتصال وحاول مرة أخرى.");
     }
   }
 
   async function removeShoppingItem(id: number) {
     if (!supabase || !session) return;
-    const result = await supabase
-      .from("shopping_items")
-      .delete()
-      .eq("id", id)
-      .eq("user_id", session.user.id);
-    if (result.error) Alert.alert("تعذر الحذف", "حاول مرة أخرى.");
-    else setItems((current) => current.filter((item) => item.id !== id));
+    try {
+      const result = await supabase
+        .from("shopping_items")
+        .delete()
+        .eq("id", id)
+        .eq("user_id", session.user.id);
+      if (result.error) Alert.alert("تعذر الحذف", "حاول مرة أخرى.");
+      else setItems((current) => current.filter((item) => item.id !== id));
+    } catch {
+      Alert.alert("تعذر الحذف", "حدث خطأ غير متوقع. تحقق من الاتصال وحاول مرة أخرى.");
+    }
   }
 
   async function submitAuth() {
@@ -303,34 +412,43 @@ export default function App() {
       return;
     }
     setAuthBusy(true);
-    const result = authMode === "signup"
-      ? await supabase.auth.signUp({
-          email: normalizedEmail,
-          password,
-          options: { data: { display_name: displayName.trim().slice(0, 100) } },
-        })
-      : await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
-    setAuthBusy(false);
-    if (result.error) {
-      Alert.alert("تعذر إكمال العملية", mapAuthError(result.error.message));
-      return;
-    }
-    setPassword("");
-    if (authMode === "signup" && !result.data.session) {
-      Alert.alert("تحقق من بريدك", "أرسلنا رسالة تحقق إذا كان تأكيد البريد مفعلاً في إعدادات المشروع.");
+    try {
+      const result = authMode === "signup"
+        ? await supabase.auth.signUp({
+            email: normalizedEmail,
+            password,
+            options: { data: { display_name: displayName.trim().slice(0, 100) } },
+          })
+        : await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
+      if (result.error) {
+        Alert.alert("تعذر إكمال العملية", mapAuthError(result.error.message));
+        return;
+      }
+      setPassword("");
+      if (authMode === "signup" && !result.data.session) {
+        Alert.alert("تحقق من بريدك", "أرسلنا رسالة تحقق إذا كان تأكيد البريد مفعلاً في إعدادات المشروع.");
+      }
+    } catch {
+      Alert.alert("تعذر إكمال العملية", "حدث خطأ غير متوقع. تحقق من الاتصال وحاول مرة أخرى.");
+    } finally {
+      setAuthBusy(false);
     }
   }
 
   async function signOut() {
     if (!supabase) return;
-    const result = await supabase.auth.signOut();
-    if (result.error) {
-      Alert.alert("تعذر تسجيل الخروج", mapAuthError(result.error.message));
-      return;
+    try {
+      const result = await supabase.auth.signOut();
+      if (result.error) {
+        Alert.alert("تعذر تسجيل الخروج", mapAuthError(result.error.message));
+        return;
+      }
+      pendingFavoriteKeysRef.current.clear();
+      setPassword("");
+      setDisplayName("");
+    } catch {
+      Alert.alert("تعذر تسجيل الخروج", "حدث خطأ غير متوقع. حاول مرة أخرى.");
     }
-    pendingFavoriteKeysRef.current.clear();
-    setPassword("");
-    setDisplayName("");
   }
 
   const combinedErrors = [
@@ -341,8 +459,10 @@ export default function App() {
   const title = tabTitles[tab];
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <StatusBar barStyle="dark-content" />
+    <ErrorBoundary>
+      <SafeAreaProvider>
+        <SafeAreaView style={styles.safe}>
+          <StatusBar barStyle="dark-content" />
       <View style={styles.topbar}>
         <View>
           <Text style={styles.brand}>دِلّتنا</Text>
@@ -440,6 +560,8 @@ export default function App() {
         <TabButton icon="☷" label="التسوق" active={tab === "list"} onPress={() => setTab("list")} />
         <TabButton icon="○" label="حسابي" active={tab === "account"} onPress={() => setTab("account")} />
       </View>
-    </SafeAreaView>
+        </SafeAreaView>
+      </SafeAreaProvider>
+    </ErrorBoundary>
   );
 }

@@ -41,6 +41,10 @@ export function DealsScreen({
         placeholder="ابحث عن متجر أو عرض..."
         placeholderTextColor={C.muted}
         style={styles.search}
+        returnKeyType="search"
+        autoCapitalize="none"
+        autoCorrect={false}
+        clearButtonMode="while-editing"
       />
       <PlacePicker places={places} selected={selectedPlace} onSelect={setSelectedPlace} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
