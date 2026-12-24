@@ -8,7 +8,8 @@ grant select on public.places, public.deals, public.profiles,
   public.user_places, public.favorites, public.followed_stores,
   public.shopping_items, public.place_refresh
 to anon, authenticated;
-grant insert, update, delete on public.profiles, public.user_places,
+grant update (display_name, my_place_key) on public.profiles to authenticated;
+grant insert, update, delete on public.user_places,
   public.favorites, public.followed_stores, public.shopping_items
 to authenticated;
 grant usage, select on all sequences in schema public to authenticated;
@@ -150,6 +151,30 @@ begin
   if exists(select 1 from public.profiles where id='00000000-0000-4000-8000-0000000000b2') then
     raise exception 'User A can read User B profile';
   end if;
+  update public.profiles set display_name='User A Updated'
+  where id='00000000-0000-4000-8000-0000000000a1';
+  if not exists(select 1 from public.profiles where id='00000000-0000-4000-8000-0000000000a1' and display_name='User A Updated') then
+    raise exception 'User A cannot update own display_name';
+  end if;
+  update public.profiles set display_name='forged'
+  where id='00000000-0000-4000-8000-0000000000b2';
+  if found then
+    raise exception 'User A updated User B profile';
+  end if;
+  begin
+    update public.profiles set id='00000000-0000-4000-8000-0000000000b2'
+    where id='00000000-0000-4000-8000-0000000000a1';
+    raise exception 'User A could update protected profile id';
+  exception when insufficient_privilege then
+    null;
+  end;
+  begin
+    update public.profiles set created_at=now()
+    where id='00000000-0000-4000-8000-0000000000a1';
+    raise exception 'User A could update protected profile created_at';
+  exception when insufficient_privilege then
+    null;
+  end;
   if exists(select 1 from public.deals where deal_key='rls-hidden-deal') then
     raise exception 'User A can read hidden deal';
   end if;

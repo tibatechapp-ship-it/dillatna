@@ -57,7 +57,7 @@ execute function public.rls_auto_enable();
 \ir ../migrations/20261223120019_index_foreign_keys.sql
 \ir ../migrations/20261223120032_tighten_rls_and_constraints.sql
 \ir ../migrations/20261223120113_least_privilege_api_grants.sql
-\ir ../migrations/20261223120113_least_privilege_api_grants.sql
+\ir ../migrations/20261224120001_restrict_profile_column_updates.sql
 
 -- Verify client roles no longer have direct EXECUTE, including inherited PUBLIC.
 do $$
@@ -193,7 +193,21 @@ $$;
 do $assert$
 begin
   if has_table_privilege('anon','public.profiles','SELECT') or has_table_privilege('anon','public.favorites','SELECT') or has_table_privilege('anon','public.refresh_log','SELECT') then raise exception 'anon has unexpected private table access'; end if;
-  if not has_table_privilege('authenticated','public.profiles','UPDATE') or has_table_privilege('authenticated','public.profiles','DELETE') then raise exception 'profiles grants mismatch'; end if;
+  if not has_table_privilege('authenticated','public.profiles','SELECT') then raise exception 'authenticated cannot read own profile'; end if;
+  if has_table_privilege('authenticated','public.profiles','INSERT')
+     or has_table_privilege('authenticated','public.profiles','DELETE')
+     or has_table_privilege('authenticated','public.profiles','UPDATE') then
+    raise exception 'profiles unexpectedly has table-level write grants';
+  end if;
+  if not has_column_privilege('authenticated','public.profiles','display_name','UPDATE')
+     or not has_column_privilege('authenticated','public.profiles','my_place_key','UPDATE') then
+    raise exception 'editable profile columns are not updateable';
+  end if;
+  if has_column_privilege('authenticated','public.profiles','id','UPDATE')
+     or has_column_privilege('authenticated','public.profiles','created_at','UPDATE')
+     or has_column_privilege('authenticated','public.profiles','updated_at','UPDATE') then
+    raise exception 'protected profile columns are updateable';
+  end if;
   if has_table_privilege('authenticated','public.deals','INSERT') or has_table_privilege('authenticated','public.deals','TRUNCATE') or has_table_privilege('authenticated','public.deals','TRIGGER') then raise exception 'authenticated has unexpected deals privileges'; end if;
 end;
 $assert$;
@@ -223,6 +237,7 @@ $auth_uid$;
 \ir ../migrations/20261223120019_index_foreign_keys.sql
 \ir ../migrations/20261223120032_tighten_rls_and_constraints.sql
 \ir ../migrations/20261223120113_least_privilege_api_grants.sql
+\ir ../migrations/20261224120001_restrict_profile_column_updates.sql
 
 do $assert$
 begin
