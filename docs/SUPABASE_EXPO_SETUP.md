@@ -53,4 +53,4 @@ For local development, copy `.env.example` to `.env.local` and fill the publisha
 
 ## Environment isolation
 
-The current Supabase project is the production project. Do not point Preview or Development at a production database for destructive testing. Until separate Supabase projects are provisioned, use the current project only for non-destructive integration checks and do not seed or delete production data.
+The current Supabase project is the production project. Do not point Preview or Development at a production database for destructive testing. Until separate Supabase projects are provisioned, use the current project only for non-destructive integration checks. Preset cities and clearly labeled preview deals are seeded as configuration by migration `20261224130000`; real offers come from the ingestion pipeline or `supabase/seed_real_deals_template.sql`, and preview rows (`deal_key like 'preview-%'`) can be deleted once replaced. Do not delete user data or run destructive tests against this project.
