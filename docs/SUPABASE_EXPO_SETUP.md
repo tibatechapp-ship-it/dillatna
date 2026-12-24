@@ -4,7 +4,9 @@ Project: `kohudnpeosuqcelxmpbs`
 
 ## Public client variables
 
-Set these two variables in each Expo EAS environment (Development, Preview, Production):
+The repository's `.env` contains only the public project URL and publishable key used by the Android preview build. Both values are intentionally bundled into the client app. Do not add privileged credentials to this file.
+
+For EAS cloud builds, also set these two variables in each Expo EAS environment (Development, Preview, Production):
 
 - `EXPO_PUBLIC_SUPABASE_URL=https://kohudnpeosuqcelxmpbs.supabase.co`
 - `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<Supabase publishable key>`
@@ -38,7 +40,7 @@ eas env:create --name EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY --value '<publishable
 
 Repeat with `preview` and `production`. Public client values use plaintext visibility because they are compiled into the app; this does not make them privileged. Do not put secret keys in client builds.
 
-For local development, copy `.env.example` to `.env.local` and fill the publishable key. Local env files are git-ignored.
+For local development, copy `.env.example` to `.env.local` and fill the publishable key. Local override files such as `.env.local` remain git-ignored. The committed `.env` is an explicit exception containing public client configuration only.
 
 ## Validation before release
 
