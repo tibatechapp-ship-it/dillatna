@@ -41,6 +41,9 @@ export function mapAuthError(rawMessage: string | null | undefined): string {
   if (lower.includes("password should be at least")) {
     return "يجب أن تتكون كلمة المرور من 8 أحرف على الأقل.";
   }
+  if (lower.includes("different from the old") || lower.includes("same as the old")) {
+    return "كلمة المرور الجديدة يجب أن تختلف عن كلمة المرور الحالية.";
+  }
   if (lower.includes("rate limit") || lower.includes("too many requests")) {
     return "محاولات كثيرة خلال وقت قصير. انتظر قليلاً ثم حاول مجدداً.";
   }

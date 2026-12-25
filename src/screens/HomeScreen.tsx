@@ -1,15 +1,17 @@
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 
 import { DealCard } from "../components/DealCard";
 import { EmptyState } from "../components/EmptyState";
 import { PlacePicker } from "../components/PlacePicker";
 import { SectionTitle } from "../components/SectionTitle";
 import { categories } from "../data/categories";
+import { C } from "../theme/colors";
 import { styles } from "../theme/styles";
 import type { Category, Deal, Place, Tab } from "../types";
 
 type HomeScreenProps = {
   visibleDeals: Deal[];
+  dealsLoaded: boolean;
   favoriteSet: Set<string>;
   places: Place[];
   category: Category;
@@ -24,6 +26,7 @@ const categoryIcons = ["🛒", "📱", "🏡", "👟", "✦"] as const;
 
 export function HomeScreen({
   visibleDeals,
+  dealsLoaded,
   favoriteSet,
   places,
   category,
@@ -92,15 +95,22 @@ export function HomeScreen({
       </ScrollView>
 
       <SectionTitle title="أحدث العروض" action="عرض الكل" onAction={() => setTab("deals")} />
-      {visibleDeals.slice(0, 4).map((deal) => (
-        <DealCard
-          key={deal.deal_key}
-          deal={deal}
-          saved={favoriteSet.has(deal.deal_key)}
-          onFavorite={() => void toggleFavorite(deal.deal_key)}
-        />
-      ))}
-      {!visibleDeals.length && (
+      {!dealsLoaded && (
+        <View style={styles.loadingBlock}>
+          <ActivityIndicator color={C.blue} />
+          <Text style={styles.loadingText}>جارٍ تحميل العروض...</Text>
+        </View>
+      )}
+      {dealsLoaded &&
+        visibleDeals.slice(0, 4).map((deal) => (
+          <DealCard
+            key={deal.deal_key}
+            deal={deal}
+            saved={favoriteSet.has(deal.deal_key)}
+            onFavorite={() => void toggleFavorite(deal.deal_key)}
+          />
+        ))}
+      {dealsLoaded && !visibleDeals.length && (
         <EmptyState
           title="لا توجد عروض منشورة حالياً"
           detail="ستظهر هنا العروض المتاحة بعد إضافتها إلى قاعدة البيانات."
