@@ -67,6 +67,9 @@ const DEAL_KEY_CHUNK_SIZE = 50;
 export default function App() {
   const [tab, setTab] = useState<Tab>("home");
   const [deals, setDeals] = useState<Deal[]>([]);
+  // Flips to true after the first successful deals fetch and never resets, so the UI
+  // can distinguish "still loading" (spinner) from "loaded but empty" (empty state).
+  const [dealsLoaded, setDealsLoaded] = useState(false);
   const [extraFavoriteDeals, setExtraFavoriteDeals] = useState<Deal[]>([]);
   const [places, setPlaces] = useState<Place[]>([]);
   const [placesLoaded, setPlacesLoaded] = useState(false);
@@ -85,6 +88,10 @@ export default function App() {
   const [displayName, setDisplayName] = useState("");
   const [authMode, setAuthMode] = useState<"login" | "signup">("login");
   const [authBusy, setAuthBusy] = useState(false);
+  // In-app password change: self-service for signed-in users and the follow-up
+  // step after following the recovery link from the inbox.
+  const [newPassword, setNewPassword] = useState("");
+  const [passwordBusy, setPasswordBusy] = useState(false);
   const [publicErrors, setPublicErrors] = useState<string[]>([]);
   const [privateErrors, setPrivateErrors] = useState<string[]>([]);
   const [extraFavError, setExtraFavError] = useState("");
@@ -117,7 +124,10 @@ export default function App() {
       ]);
       if (reqId !== publicReqIdRef.current) return;
       if (dealsResult.error) nextErrors.push("تعذّر تحميل العروض. حاول التحديث لاحقاً.");
-      else setDeals((dealsResult.data ?? []) as Deal[]);
+      else {
+        setDeals((dealsResult.data ?? []) as Deal[]);
+        setDealsLoaded(true);
+      }
       if (placesResult.error) {
         nextErrors.push("تعذّر تحميل المدن المتاحة.");
       } else {
@@ -432,7 +442,7 @@ export default function App() {
     if (!supabase) return;
     const normalizedEmail = email.trim();
     if (!isLikelyEmail(normalizedEmail)) {
-      Alert.alert("تحقق من البيانات", "أدخل بريداً إلكترونياً صالحاً.");
+      Alert.alert("تحقق من البيانات", "أدخل بريداً إلكترونيًا صالحًا.");
       return;
     }
     // Enforce minimum 8-character password ONLY on signup so legacy accounts can still sign in.
@@ -465,6 +475,58 @@ export default function App() {
       Alert.alert("تعذر إكمال العملية", "حدث خطأ غير متوقع. تحقق من الاتصال وحاول مرة أخرى.");
     } finally {
       setAuthBusy(false);
+    }
+  }
+
+  // Sends the recovery email for the address already typed in the login form.
+  // The success message is intentionally generic: GoTrue never reveals whether the
+  // address is registered, so the UI must not either.
+  async function resetPassword() {
+    if (!supabase) return;
+    const normalizedEmail = email.trim();
+    if (!isLikelyEmail(normalizedEmail)) {
+      Alert.alert("تحقق من البيانات", "أدخل بريدك الإلكتروني في الحقل أعلاه ثم اضغط \"نسيت كلمة المرور؟\".");
+      return;
+    }
+    setAuthBusy(true);
+    try {
+      const result = await supabase.auth.resetPasswordForEmail(normalizedEmail);
+      if (result.error) {
+        Alert.alert("تعذر إرسال الرابط", mapAuthError(result.error.message));
+        return;
+      }
+      Alert.alert(
+        "تحقق من بريدك",
+        "إذا كان هذا البريد مسجلاً لدينا فأرسلنا إليه رابطاً لإعادة تعيين كلمة المرور. تفقّد صندوق الرسائل غير المرغوبة أيضاً.",
+      );
+    } catch {
+      Alert.alert("تعذر إرسال الرابط", "حدث خطأ غير متوقع. تحقق من الاتصال وحاول مرة أخرى.");
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  // In-app password change via updateUser: completes the recovery loop once the user
+  // returns with a fresh session, and serves as everyday self-service.
+  async function updatePassword() {
+    if (!supabase || !session || passwordBusy) return;
+    if (newPassword.length < 8) {
+      Alert.alert("تحقق من البيانات", "يجب أن تتكون كلمة المرور الجديدة من 8 أحرف على الأقل.");
+      return;
+    }
+    setPasswordBusy(true);
+    try {
+      const result = await supabase.auth.updateUser({ password: newPassword });
+      if (result.error) {
+        Alert.alert("تعذر تحديث كلمة المرور", mapAuthError(result.error.message));
+        return;
+      }
+      setNewPassword("");
+      Alert.alert("تم التحديث", "تم تغيير كلمة المرور بنجاح.");
+    } catch {
+      Alert.alert("تعذر تحديث كلمة المرور", "حدث خطأ غير متوقع. تحقق من الاتصال وحاول مرة أخرى.");
+    } finally {
+      setPasswordBusy(false);
     }
   }
 
@@ -526,6 +588,7 @@ export default function App() {
         {tab === "home" && (
           <HomeScreen
             visibleDeals={visibleDeals}
+            dealsLoaded={dealsLoaded}
             favoriteSet={favoriteSet}
             places={places}
             category={category}
@@ -539,6 +602,7 @@ export default function App() {
         {tab === "deals" && (
           <DealsScreen
             visibleDeals={visibleDeals}
+            dealsLoaded={dealsLoaded}
             favoriteSet={favoriteSet}
             places={places}
             query={query}
@@ -583,6 +647,11 @@ export default function App() {
             authBusy={authBusy}
             submitAuth={submitAuth}
             signOut={signOut}
+            newPassword={newPassword}
+            setNewPassword={setNewPassword}
+            passwordBusy={passwordBusy}
+            resetPassword={resetPassword}
+            updatePassword={updatePassword}
           />
         )}
       </ScrollView>

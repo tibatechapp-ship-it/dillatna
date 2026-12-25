@@ -1,4 +1,4 @@
-import { Pressable, ScrollView, Text, TextInput } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 
 import { DealCard } from "../components/DealCard";
 import { EmptyState } from "../components/EmptyState";
@@ -10,6 +10,7 @@ import type { Category, Deal, Place } from "../types";
 
 type DealsScreenProps = {
   visibleDeals: Deal[];
+  dealsLoaded: boolean;
   favoriteSet: Set<string>;
   places: Place[];
   query: string;
@@ -23,6 +24,7 @@ type DealsScreenProps = {
 
 export function DealsScreen({
   visibleDeals,
+  dealsLoaded,
   favoriteSet,
   places,
   query,
@@ -60,20 +62,27 @@ export function DealsScreen({
           </Pressable>
         ))}
       </ScrollView>
-      {visibleDeals.map((deal) => (
-        <DealCard
-          key={deal.deal_key}
-          deal={deal}
-          saved={favoriteSet.has(deal.deal_key)}
-          onFavorite={() => void toggleFavorite(deal.deal_key)}
-        />
-      ))}
-      {!visibleDeals.length && (
+      {!dealsLoaded && (
+        <View style={styles.loadingBlock}>
+          <ActivityIndicator color={C.blue} />
+          <Text style={styles.loadingText}>جارٍ تحميل العروض...</Text>
+        </View>
+      )}
+      {dealsLoaded && !visibleDeals.length && (
         <EmptyState
           title="لم نعثر على عروض مطابقة"
           detail="لا توجد بيانات منشورة تطابق بحثك حالياً. جرّب تغيير المدينة أو التصنيف."
         />
       )}
+      {dealsLoaded &&
+        visibleDeals.map((deal) => (
+          <DealCard
+            key={deal.deal_key}
+            deal={deal}
+            saved={favoriteSet.has(deal.deal_key)}
+            onFavorite={() => void toggleFavorite(deal.deal_key)}
+          />
+        ))}
     </>
   );
 }
